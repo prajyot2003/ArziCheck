@@ -1,0 +1,57 @@
+# Income Certificate, Revenue Department, Government of NCT of Delhi.
+# Written by hand from the two sources at the bottom. Review every line with the operator.
+# The checker can only report a requirement that exists in this file.
+
+id: DL-INCOME
+name: Income Certificate
+eligibility: Citizen of India and permanent resident of NCT of Delhi   # district
+fee: none                                                              # dept
+time_limit_days: 14                                                    # dept
+apply_at: https://edistrict.delhigovt.nic.in/                          # dept
+
+# Any one of these proves an address (district list).
+address_docs: &address_docs
+  [aadhaar, passport, bank_passbook, telephone_bill, voter_id, ration_card, electricity_bill,
+   gas_bill, driving_licence, rent_agreement, water_bill, other_govt_document]
+
+requirements:
+  - id: identity_proof            # any one is mandatory (district); Aadhaar not compulsory (dept)
+    any_of: [aadhaar, pan, voter_id, passport, driving_licence, ration_card, other_govt_document]
+    checks: [name_matches_applicant]   # dept: name on Aadhaar must match the applicant's name
+  - id: present_address_proof     # district
+    any_of: *address_docs
+    checks: [pin_in_delhi, rent_agreement_registered]
+  - id: permanent_address_proof   # district: same list as present address
+    any_of: *address_docs
+    checks: [pin_in_delhi, rent_agreement_registered]
+  - id: income_proof              # dept: salary slip or other documents showing family income
+    any_of: [salary_slip, other_income_document]
+    checks: [name_matches_applicant]
+  - id: expenditure_proof         # district: electricity bill, school fees of children, rent receipts
+    any_of: [electricity_bill, school_fee_receipt, rent_receipt]
+  - id: self_declaration          # dept: prescribed proforma; district: signed copy
+    any_of: [self_declaration]
+    checks: [signed, name_matches_applicant, income_matches_salary_slips]
+
+checks_all_documents: [dob_matches_applicant, not_expired, attested]
+
+# The two sources disagree, so the operator's office decides (data/operator_settings.yaml).
+attestation:
+  dept: All documents need to be attested by a Gazetted Officer
+  district: Self-attested copies of the original documents
+
+not_checked_yet:
+  - photo 5 cm x 4.5 cm, plain white or off-white background (district)
+  - webcam photo must match the Aadhaar photo (dept; done at the SDM office)
+  - optional documents: earlier income certificate, BPL or NFS card (district)
+
+sources:
+  dept:
+    url: https://revenue.delhi.gov.in/revenue/income-certificate
+    fetched: 2026-12-17
+  district:
+    url: https://dmnorthwest.delhi.gov.in/service/income-certificate/
+    fetched: 2026-12-17
+
+# Rules the operator reports that no official page states. Shown as "local practice", never as law.
+local_practice: []

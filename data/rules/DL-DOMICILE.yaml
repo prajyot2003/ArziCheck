@@ -1,0 +1,58 @@
+# Domicile Certificate, Revenue Department, Government of NCT of Delhi.
+# Written by hand from the two sources at the bottom. Review every line with the operator.
+# The checker can only report a requirement that exists in this file.
+
+id: DL-DOMICILE
+name: Domicile Certificate
+eligibility: Citizen of India residing continuously in NCT of Delhi for the last 3 years   # district
+fee: none                                                                                   # dept
+time_limit_days: 14                                                                         # dept
+apply_at: https://edistrict.delhigovt.nic.in/                                               # dept
+
+# Any one of these proves an address (district list).
+address_docs: &address_docs
+  [aadhaar, passport, bank_passbook, telephone_bill, voter_id, ration_card, electricity_bill,
+   gas_bill, driving_licence, rent_agreement, water_bill, other_govt_document]
+
+requirements:
+  - id: identity_proof            # any one is mandatory (district); Aadhaar not compulsory (dept)
+    any_of: [aadhaar, pan, voter_id, passport, driving_licence, ration_card, other_govt_document]
+    checks: [name_matches_applicant]   # dept: name on Aadhaar must match the applicant's name
+  - id: present_address_proof     # dept: voter card, electricity, water or telephone bill etc.
+    any_of: *address_docs
+    checks: [pin_in_delhi, rent_agreement_registered]
+  - id: dob_proof                 # dept: birth certificate, school certificate or passport
+    any_of: [birth_certificate, school_certificate, passport]
+  - id: residence_3_years         # dept: education certificate, electricity bill, house tax, water bill etc.
+    any_of: [aadhaar, passport, bank_passbook, telephone_bill, voter_id, ration_card, electricity_bill,
+             gas_bill, driving_licence, rent_agreement, water_bill, other_govt_document,
+             school_certificate, house_tax_receipt]
+    # district: education certificates alone for all three years are not accepted
+    checks: [pin_in_delhi, rent_agreement_registered, spans_3_years, not_education_only]
+  - id: self_declaration          # dept: prescribed proforma; district: applicant signs it
+    any_of: [self_declaration]
+    checks: [signed, name_matches_applicant]
+
+checks_all_documents: [dob_matches_applicant, not_expired, attested]
+
+# The two sources disagree, so the operator's office decides (data/operator_settings.yaml).
+attestation:
+  dept: All documents need to be attested by a Gazetted Officer, with the officer's contact number and I-card copy
+  district: Self-attested copies of the original documents
+
+not_checked_yet:
+  - minors: parent applies; parent's address proof and child's ID proof (school principal's letter, or birth certificate under 5) (district)
+  - photo 5 cm x 4.5 cm, plain white or off-white background (district)
+  - webcam photo must match the Aadhaar photo (dept; done at the SDM office)
+  - Gazetted Officer's contact number and I-card copy when the office asks for Gazetted attestation (dept)
+
+sources:
+  dept:
+    url: https://revenue.delhi.gov.in/revenue/domicile-certificate
+    fetched: 2026-12-17
+  district:
+    url: https://dmnorthwest.delhi.gov.in/service/residence-certificate/
+    fetched: 2026-12-17
+
+# Rules the operator reports that no official page states. Shown as "local practice", never as law.
+local_practice: []
