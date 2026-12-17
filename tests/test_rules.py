@@ -1,0 +1,94 @@
+"""Rule checks on hand-written fields, no LLM needed: python -m pytest"""
+from agent.rules import check_bundle
+
+FORM = {"name": "Pooja Kumari", "dob": "2001-04-12"}
+AS_OF = "2026-12-15"
+
+
+def doc(doc_type, **fields):
+    base = {"file": f"{doc_type}.txt", "doc_type": doc_type, "name": "Pooja Kumari", "dob": None, "pin_code": "110085",
+            "doc_date": None, "valid_until": None, "registered": None, "monthly_income": None,
+            "declared_annual_income": None, "signed": None, "attestation": "self"}
+    return base | fields
+
+
+def income_docs(**declaration):
+    return [doc("aadhaar", dob="2001-04-12"), doc("salary_slip", monthly_income=22000), doc("electricity_bill", name="Ramesh Prasad"),
+            doc("self_declaration", signed=True, declared_annual_income=264000, attestation=None) | declaration]
+
+
+def domicile_docs(*residence):
+    return [doc("aadhaar", dob="2001-04-12"), doc("school_certificate", dob="2001-04-12", doc_date="2010-04-01"),
+            doc("self_declaration", signed=True, attestation=None), *residence]
+
+
+def check(docs, service="DL-INCOME", attestation="self"):
+    result = check_bundle(service, FORM, AS_OF, docs, {"attestation": attestation})
+    return result["verdict"], {i["code"] for i in result["issues"]}
+
+
+def test_clean_income_is_ready():
+    assert check(income_docs()) == ("READY", set())
+
+
+def test_name_case_and_spacing_are_ignored():
+    docs = income_docs()
+    docs[0]["name"] = "POOJA  KUMARI"
+    assert check(docs) == ("READY", set())
+
+
+def test_spelling_variant_is_flagged():
+    docs = income_docs()
+    docs[1]["name"] = "Puja Kumari"
+    assert check(docs) == ("FIX_NEEDED", {"NAME_MISMATCH"})
+
+
+def test_missing_expenditure_proof():
+    assert check([d for d in income_docs() if d["doc_type"] != "electricity_bill"]) == ("FIX_NEEDED", {"DOC_MISSING"})
+
+
+def test_outside_delhi_blocks():
+    docs = income_docs()
+    for d in docs:
+        d["pin_code"] = "201301"
+    assert check(docs) == ("BLOCKED", {"OUTSIDE_DELHI"})
+
+
+def test_unsigned_and_under_declared_income():
+    assert check(income_docs(signed=False))[1] == {"SELF_DECLARATION_INCOMPLETE"}
+    assert check(income_docs(declared_annual_income=240000))[1] == {"SELF_DECLARATION_INCOMPLETE"}
+
+
+def test_unregistered_rent_agreement():
+    assert check(income_docs() + [doc("rent_agreement", registered=False)])[1] == {"WRONG_DOC_TYPE"}
+
+
+def test_expired_and_dob_mismatch():
+    assert check(income_docs() + [doc("driving_licence", valid_until="2026-10-01")])[1] == {"EXPIRED"}
+    assert check(income_docs() + [doc("pan", dob="2000-04-12")])[1] == {"DOB_MISMATCH"}
+
+
+def test_attestation_follows_operator_setting():
+    docs = income_docs()
+    docs[0]["attestation"] = "none"
+    assert check(docs)[1] == {"ATTESTATION_MISSING"}
+    assert check(income_docs(), attestation="gazetted")[1] == {"ATTESTATION_MISSING"}
+
+
+def test_unreadable_name_needs_human():
+    docs = income_docs()
+    docs[0]["name"] = None
+    assert check(docs) == ("NEEDS_HUMAN", {"UNREADABLE"})
+
+
+def test_domicile_residence_span():
+    assert check(domicile_docs(doc("electricity_bill", doc_date="2023-06-01")), "DL-DOMICILE") == ("READY", set())
+    only_new = [doc("aadhaar", dob="2001-04-12"), doc("birth_certificate", dob="2001-04-12"),
+                doc("self_declaration", signed=True, attestation=None), doc("electricity_bill", doc_date="2025-01-01")]
+    assert check(only_new, "DL-DOMICILE")[1] == {"RESIDENCE_UNDER_3_YEARS"}
+
+
+def test_domicile_education_only():
+    docs = [doc("pan", dob="2001-04-12"), doc("school_certificate", dob="2001-04-12", doc_date="2010-04-01"),
+            doc("self_declaration", signed=True, attestation=None)]
+    assert check(docs, "DL-DOMICILE")[1] == {"DOC_MISSING", "EDUCATION_ONLY_RESIDENCE"}

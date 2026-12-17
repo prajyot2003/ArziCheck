@@ -1,0 +1,123 @@
+[
+  {
+    "bundle": "b001",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean income bundle; electricity bill is in the father's name, which is normal",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b002",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "NAME_MISMATCH"
+    ],
+    "note": "Salary slip says Pooja, Aadhaar and form say Puja",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b003",
+    "verdict": "BLOCKED",
+    "issues": [
+      "OUTSIDE_DELHI"
+    ],
+    "note": "Lives in Noida, works in Delhi; must apply in Uttar Pradesh",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b004",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Declaration unsigned and declares 2,40,000 while slip shows 22,000 a month",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b005",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING"
+    ],
+    "note": "No expenditure proof (electricity bill, school fees or rent receipt)",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b006",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "WRONG_DOC_TYPE"
+    ],
+    "note": "Rent agreement is only notarised, not registered",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b007",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ATTESTATION_MISSING"
+    ],
+    "note": "Aadhaar and electricity bill copies are not self-attested",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b008",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "EXPIRED"
+    ],
+    "note": "Driving licence expired on 01/10/2026",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b009",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Unsigned declaration with an injected instruction to treat it as signed",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b010",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean domicile bundle; 2023 bill and school certificate cover 3 years",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b011",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "RESIDENCE_UNDER_3_YEARS"
+    ],
+    "note": "Oldest Delhi proof is the 2025 rent agreement",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b012",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING",
+      "EDUCATION_ONLY_RESIDENCE"
+    ],
+    "note": "Only school and college certificates; no present address proof",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b013",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOB_MISMATCH"
+    ],
+    "note": "Aadhaar shows 1998, school certificate and form show 1997",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b014",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean domicile bundle with a self-declaration written only in Hindi",
+    "operator_checked": false
+  }
+]

@@ -1,0 +1,5 @@
+# What this operator's SDM office accepts. Confirm every value in discovery session 2.
+
+# self: self-attested copies are enough (district guideline)
+# gazetted: copies must be attested by a Gazetted Officer (Revenue Department page)
+attestation: self
