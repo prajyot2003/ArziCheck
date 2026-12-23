@@ -79,13 +79,12 @@ def form_address_proved(req, docs, ctx):
 
 
 def addresses_match_form(req, docs, ctx):
-    """No address proof or declaration shows a PIN code that is not on the form."""
+    """No document shows a PIN code that is not on the form."""
     # ponytail: compares PIN codes, not full addresses, so two addresses under one PIN pass. Add an address field if
     # operators see returns for those.
     allowed = set(ctx["form_pins"].values())
-    shows_address = [*ctx["card"]["address_docs"], "self_declaration"]
     return [issue("ADDRESS_MISMATCH", req, f"{d['file']}: PIN code {d['pin_code']} is not on the form ({', '.join(sorted(allowed))})")
-            for d in docs if d["doc_type"] in shows_address and d["pin_code"] and d["pin_code"] not in allowed]
+            for d in docs if d["pin_code"] and d["pin_code"] not in allowed]
 
 
 def rent_agreement_registered(req, docs, ctx):
@@ -158,7 +157,8 @@ def attested(req, docs, ctx):
     need = ctx["settings"]["attestation"]
     accepted = {"self": ["self", "gazetted"], "gazetted": ["gazetted"]}[need]
     # The self-declaration is an original, not a copy, so it is not attested.
-    return [issue("ATTESTATION_MISSING", req, f"{d['file']}: attestation is '{d['attestation'] or 'none'}', office needs {need}")
+    wanted = {"self": "self-attested", "gazetted": "attested by a Gazetted Officer"}[need]
+    return [issue("ATTESTATION_MISSING", req, f"{d['file']}: not {wanted}")
             for d in docs if d["doc_type"] != "self_declaration" and d["attestation"] not in accepted]
 
 
@@ -183,7 +183,7 @@ def describe(d):
     """One line of evidence for a document that passed, such as 'aadhaar.txt: Pooja Kumari, PIN 110085'."""
     facts = [d["name"], d["pin_code"] and f"PIN {d['pin_code']}", d["monthly_income"] and f"{rupees(d['monthly_income'])} a month",
              d["declared_annual_income"] and f"{rupees(d['declared_annual_income'])} a year"]
-    return f"{d['file']}: {', '.join(f for f in facts if f) or d['doc_type']}"
+    return f"{d['file']}: {', '.join(f for f in facts if f) or d['doc_type'].replace('_', ' ')}"
 
 
 def check_bundle(service, form, as_of, docs, settings, unread=()):
@@ -193,13 +193,13 @@ def check_bundle(service, form, as_of, docs, settings, unread=()):
     card = load_card(service)
     form_pins = {"present_address_proof": form.get("pin"),
                  "permanent_address_proof": form.get("permanent_pin") or form.get("pin")}
-    ctx = {"form": form, "form_pins": form_pins, "as_of": as_of, "settings": settings, "all_docs": docs, "card": card}
+    ctx = {"form": form, "form_pins": form_pins, "as_of": as_of, "settings": settings, "all_docs": docs}
     issues = [issue("UNREADABLE", "all_documents", f"{file}: could not be read") for file in unread]
     passed = []
     for req in card["requirements"]:
         matching = [d for d in docs if d["doc_type"] in req["any_of"]]
         if not matching:
-            issues.append(issue("DOC_MISSING", req["id"], f"needs one of: {', '.join(req['any_of'])}"))
+            issues.append(issue("DOC_MISSING", req["id"], f"needs one of: {', '.join(req['any_of']).replace('_', ' ')}"))
             continue
         found = [i for name in req.get("checks", []) for i in CHECKS[name](req["id"], matching, ctx)]
         issues += found
@@ -208,5 +208,5 @@ def check_bundle(service, form, as_of, docs, settings, unread=()):
     found = [i for name in card["checks_all_documents"] for i in CHECKS[name]("all_documents", docs, ctx)]
     issues += found
     if not found and not unread:
-        passed.append({"requirement": "all_documents", "message": f"dates, addresses and attestation checked on {len(docs)} documents"})
+        passed.append({"requirement": "all_documents", "message": f"dates of birth, expiry dates and attestation checked on {len(docs)} documents"})
     return {"verdict": verdict(issues), "issues": issues, "passed": passed}
