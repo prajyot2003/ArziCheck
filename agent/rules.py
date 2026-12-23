@@ -186,14 +186,16 @@ def describe(d):
     return f"{d['file']}: {', '.join(f for f in facts if f) or d['doc_type']}"
 
 
-def check_bundle(service, form, as_of, docs, settings):
+def check_bundle(service, form, as_of, docs, settings, unread=()):
     """form: what the operator typed ({"name", "dob", "pin", "permanent_pin"}; the income certificate needs the PINs).
-    docs: extracted fields. Returns the verdict, the issues, and the requirements that passed with their evidence."""
+    docs: extracted fields. unread: names of files that could not be read.
+    Returns the verdict, the issues, and the requirements that passed with their evidence."""
     card = load_card(service)
     form_pins = {"present_address_proof": form.get("pin"),
                  "permanent_address_proof": form.get("permanent_pin") or form.get("pin")}
     ctx = {"form": form, "form_pins": form_pins, "as_of": as_of, "settings": settings, "all_docs": docs, "card": card}
-    issues, passed = [], []
+    issues = [issue("UNREADABLE", "all_documents", f"{file}: could not be read") for file in unread]
+    passed = []
     for req in card["requirements"]:
         matching = [d for d in docs if d["doc_type"] in req["any_of"]]
         if not matching:
@@ -205,6 +207,6 @@ def check_bundle(service, form, as_of, docs, settings):
             passed.append({"requirement": req["id"], "message": "; ".join(map(describe, matching))})
     found = [i for name in card["checks_all_documents"] for i in CHECKS[name]("all_documents", docs, ctx)]
     issues += found
-    if not found:
+    if not found and not unread:
         passed.append({"requirement": "all_documents", "message": f"dates, addresses and attestation checked on {len(docs)} documents"})
     return {"verdict": verdict(issues), "issues": issues, "passed": passed}
