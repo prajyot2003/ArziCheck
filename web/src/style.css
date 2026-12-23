@@ -61,6 +61,7 @@ dt { font-weight: 600; }
 dd { margin: 0; color: var(--soft); }
 .documents { margin: 12px 0; padding: 0; list-style: none; }
 .documents li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.documents em { color: var(--red); font-style: normal; }
 .documents b { margin-right: 8px; overflow-wrap: anywhere; }
 .upload { margin: 16px 0; padding: 16px; border: 1px dashed #8592a8; border-radius: 4px; }
 .upload input:not(#_) { padding: 0; border: 0; font-size: 14px; margin-top: 10px; }

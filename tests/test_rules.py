@@ -115,7 +115,7 @@ def test_unregistered_rent_agreement():
 
 
 def test_expired_and_dob_mismatch():
-    assert check(income_docs() + [doc("driving_licence", valid_until="2026-10-01")])[1] == {"EXPIRED"}
+    assert check(income_docs() + [doc("driving_licence", dob="2001-04-12", valid_until="2026-10-01")])[1] == {"EXPIRED"}
     assert check(income_docs() + [doc("pan", dob="2000-04-12")])[1] == {"DOB_MISMATCH"}
 
 
@@ -144,6 +144,21 @@ def test_attestation_follows_operator_setting():
 def test_unreadable_name_needs_human():
     docs = income_docs()
     docs[0]["name"] = None
+    assert check(docs) == ("NEEDS_HUMAN", {"UNREADABLE"})
+
+
+def test_details_missing_from_an_id_or_address_proof_need_a_human():
+    for n, key in ((0, "dob"), (2, "pin_code"), (3, "pin_code")):
+        docs = income_docs()
+        docs[n][key] = None
+        assert check(docs) == ("NEEDS_HUMAN", {"UNREADABLE"})
+
+
+def test_a_photo_cannot_prove_that_a_signature_is_missing():
+    docs = income_docs(signed=False)
+    docs[0]["attestation"] = "none"
+    for d in docs:
+        d["photo"] = True
     assert check(docs) == ("NEEDS_HUMAN", {"UNREADABLE"})
 
 

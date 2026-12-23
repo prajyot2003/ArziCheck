@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, PastDate, ValidationError
 
 from agent.check import SETTINGS
 from agent.extract import extract_fields, mask_aadhaar
+from agent.photo import UnreadablePhoto, is_unmasked_aadhaar, read_photo
 from agent.rules import check_bundle, load_card
 from agent.store import Store
 
@@ -31,7 +32,7 @@ log = logging.getLogger("uvicorn.error")
 store = Store(os.environ.get("DB_PATH", "var/arzicheck.db"))
 
 MAX_FILES = 8
-MAX_BYTES = 50_000
+MAX_BYTES = {".txt": 50_000, ".jpg": 10_000_000, ".jpeg": 10_000_000, ".png": 10_000_000}  # accepted files and their size limits
 
 # A session can only move along these arrows, so a bug can't jump from CHECKING to an approval.
 NEXT_STATES = {
@@ -107,7 +108,7 @@ def view(session):
         "service": {"id": card["id"], "name": card["name"], "rulesVersion": rules_version(card),
                     "requirements": [{"id": r["id"], "anyOf": r["any_of"]} for r in card["requirements"]]},
         "applicant": session["applicant"],
-        "documents": [{k: d[k] for k in ("documentId", "file", "kind", "status", "aadhaarMasked")}
+        "documents": [{k: d.get(k) for k in ("documentId", "file", "kind", "status", "problem", "numberHidden")}
                       for d in session["documents"]],
         "progress": session["progress"],
         "approvals": session["approvals"],
@@ -129,8 +130,8 @@ def check_result(session, as_of):
     settings = yaml.safe_load(SETTINGS.read_text(encoding="utf-8"))
     a = session["applicant"]
     form = {"name": a["name"], "dob": a["dob"], "pin": a["pin"], "permanent_pin": a["permanentPin"]}
-    docs = [{"file": d["file"], **d["fields"]} for d in session["documents"] if d["status"] == "read"]
-    unread = [d["file"] for d in session["documents"] if d["status"] == "unreadable"]
+    docs = [{"file": d["file"], "photo": d.get("photo", False), **d["fields"]} for d in session["documents"] if d["status"] == "read"]
+    unread = [f"{d['file']}: {d['problem']}" for d in session["documents"] if d["status"] == "unreadable"]
     got = check_bundle(session["serviceId"], form, as_of, docs, settings, unread)
 
     status = {"DOC_MISSING": "missing", "UNREADABLE": "unsure"}
@@ -167,12 +168,12 @@ def run_check(session_id):
     try:
         documents = store.get(session_id)["documents"]
         for n, d in enumerate(documents):
-            if d["status"] != "read":
+            if d["text"]:  # still to be read; an unreadable photo has no text
                 try:
                     fields = extract_fields(d["text"]).model_dump(mode="json")
-                    d.update(status="read", fields=fields, kind=fields["doc_type"], text=None)
+                    d.update(status="read", problem=None, fields=fields, kind=fields["doc_type"], text=None)
                 except ValidationError:  # the model's reply never fitted the schema: a person looks at this one
-                    d.update(status="unreadable")
+                    d.update(status="unreadable", problem="could not be read")
             with store.edit(session_id) as s:
                 s["documents"][n] = d
                 s["progress"]["done"] = n + 1
@@ -276,25 +277,39 @@ def get_session(session_id: str):
     return view(found(store.get(session_id)))
 
 
+def to_document(f):
+    """An uploaded file to a document with masked text. A photo is read here and then dropped."""
+    name = re.sub(r"[^\w .()-]", "_", f.filename or "document")[-80:]
+    kind = os.path.splitext(name)[1].lower()
+    if kind not in MAX_BYTES:
+        raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: use a JPG or PNG photo. PDF and HEIC files can't be read yet.")
+    raw = f.file.read(MAX_BYTES[kind] + 1)
+    if len(raw) > MAX_BYTES[kind]:
+        raise ApiError(413, "FILE_TOO_LARGE", f"{name}: larger than {MAX_BYTES[kind] // 1000:,} KB.")
+    photo = kind != ".txt"
+    problem = None
+    try:
+        text = read_photo(raw) if photo else raw.decode("utf-8")
+    except UnreadablePhoto as e:
+        text, problem = "", str(e)
+    except UnicodeDecodeError:
+        raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: not a text file.") from None
+    if not photo and not text.strip():
+        raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: the file is empty.")
+    masked = mask_aadhaar(text)  # the full number is never stored
+    if photo and is_unmasked_aadhaar(masked):  # hold it back rather than risk sending a number the masking missed
+        masked, problem = "", "the Aadhaar number could not be found and hidden, so this was not used. Upload a masked Aadhaar from myaadhaar.uidai.gov.in"
+    return {"documentId": new_id("doc"), "file": name, "photo": photo, "kind": None, "problem": problem,
+            "status": "unreadable" if problem else "uploaded", "numberHidden": bool(masked) and masked != text,
+            "text": masked or None, "fields": None}
+
+
 @app.post("/v1/sessions/{session_id}/documents")
 def add_documents(session_id: str, files: list[UploadFile]):
-    new = []
-    for f in files:
-        name = re.sub(r"[^\w .()-]", "_", f.filename or "document")[-80:]
-        if not name.lower().endswith(".txt"):
-            raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: only .txt specimens can be read so far, not photos or PDFs.")
-        raw = f.file.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES:
-            raise ApiError(413, "FILE_TOO_LARGE", f"{name}: larger than {MAX_BYTES // 1000} KB.")
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: not a text file.") from None
-        if not text.strip():
-            raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: the file is empty.")
-        masked = mask_aadhaar(text)  # the full number is never stored
-        new.append({"documentId": new_id("doc"), "file": name, "kind": None, "status": "uploaded",
-                    "aadhaarMasked": masked != text, "text": masked, "fields": None})
+    if len(files) > MAX_FILES:
+        raise ApiError(413, "TOO_MANY_FILES", f"An application can have at most {MAX_FILES} documents.")
+    refuse_if_approved(found(store.get(session_id)))  # before spending time on photos
+    new = [to_document(f) for f in files]
     with store.edit(session_id) as s:
         reopen(found(s))
         names = {d["file"] for d in new}

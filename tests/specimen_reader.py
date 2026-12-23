@@ -25,7 +25,7 @@ def iso(value):
 
 
 def read_specimen(text):
-    kind = next((k for title, k in TITLES.items() if title in text), "other")
+    kind = next((k for title, k in TITLES.items() if title in text), "aadhaar" if "XXXX XXXX" in text else "other")
     declaration = kind == "self_declaration"
     name = find(r"Name\s*:\s*(.+?)(?:\s{2,}|$)", text) or find(r"^I, ([^,]+),", text) or find(r"^([A-Z][a-z]+ [A-Z][a-z]+)$", text) \
         or find(r"Parent: (.+)", text) or find(r"M[sr]\. ([\w ]+) \(Tenant\)", text)

@@ -1,27 +1,30 @@
 import { useState, type ChangeEvent } from "react";
 import { api, label, when, type Approval, type CheckResult, type Session, type Status } from "./api";
 
-type Props = { session: Session; busy: boolean; run: (request: Promise<Session>) => void };
+type Props = { session: Session; busy: boolean; run: (request: Promise<Session>) => Promise<void> };
 
 const VERDICTS = {
   READY: ["Ready to file", "Every requirement is met."],
   FIX_NEEDED: ["Fix before filing", "Sort out the points below, then check again."],
   BLOCKED: ["Can't apply in Delhi", "No address proof shows a Delhi address."],
-  NEEDS_HUMAN: ["Check by hand", "Some details could not be read. Compare them with the original papers."],
+  NEEDS_HUMAN: ["Check by hand", "Some details could not be confirmed. Compare them with the original papers, and fix anything marked Fix or Missing."],
 };
 const STATUS: Record<Status, string> = { ok: "OK", issue: "Fix", missing: "Missing", unsure: "Unsure" };
 
 export default function Application({ session: s, busy, run }: Props) {
   const path = `/applications/${s.sessionId}`;
+  const [uploading, setUploading] = useState(false);
   const checking = s.state === "CHECKING";
   const approval = s.approvals[0];
   const locked = checking || approval?.status === "approved"; // the server refuses changes too
 
-  function upload(event: ChangeEvent<HTMLInputElement>) {
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
     const files = new FormData();
     for (const file of event.target.files ?? []) files.append("files", file);
     event.target.value = ""; // so choosing the same file again still counts as a change
-    run(api("POST", `${path}/documents`, files));
+    setUploading(true);
+    await run(api("POST", `${path}/documents`, files));
+    setUploading(false);
   }
 
   return (
@@ -49,8 +52,8 @@ export default function Application({ session: s, busy, run }: Props) {
             <li key={d.documentId}>
               <span>
                 <b>{d.file}</b>{" "}
-                {d.status === "read" ? label(d.kind!) : d.status === "unreadable" ? "Could not be read" : "Not read yet"}
-                {d.aadhaarMasked && ", Aadhaar number hidden"}
+                {d.status === "read" ? label(d.kind!) : d.status === "uploaded" ? "Ready to check" : <em>Can't use this: {d.problem}</em>}
+                {d.numberHidden && ", long numbers hidden"}
               </span>
               {!locked && (
                 <button className="link" disabled={busy} aria-label={`Remove ${d.file}`}
@@ -62,8 +65,8 @@ export default function Application({ session: s, busy, run }: Props) {
         {!locked && (
           <>
             <label className="upload">
-              <b>Add documents</b> Text specimens (.txt). A file with the same name replaces the earlier copy.
-              <input type="file" multiple accept=".txt" disabled={busy} onChange={upload} />
+              <b>Add documents</b> Photos (JPG, PNG) or text specimens (.txt). A file with the same name replaces the earlier copy.
+              <input type="file" multiple accept=".jpg,.jpeg,.png,.txt" disabled={busy} onChange={upload} />
             </label>
             {s.state !== "AWAITING_APPROVAL" && s.documents.length > 0 && (
               <button disabled={busy} onClick={() => run(api("POST", `${path}/check`))}>
@@ -73,6 +76,7 @@ export default function Application({ session: s, busy, run }: Props) {
           </>
         )}
         <div aria-live="polite">
+          {uploading && <p className="progress">Reading the text on this computer. Photos are not saved or sent anywhere.</p>}
           {checking && s.progress && (
             <label className="progress">
               {s.progress.done < s.progress.total ? `Reading document ${s.progress.done + 1} of ${s.progress.total}` : "Checking the rules"}

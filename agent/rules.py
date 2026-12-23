@@ -100,12 +100,13 @@ def form_address_proved(req, docs, ctx):
 
 
 def addresses_match_form(req, docs, ctx):
-    """No document shows a PIN code that is not on the form."""
+    """Every document shows a PIN code, and it is one from the form."""
     # ponytail: compares PIN codes, not full addresses, so two addresses under one PIN pass. Add an address field if
     # operators see returns for those.
     allowed = set(ctx["form_pins"].values())
     return [issue("ADDRESS_MISMATCH", req, f"{d['file']}: PIN code {d['pin_code']} is not on the form ({', '.join(sorted(allowed))})")
-            for d in docs if d["pin_code"] and d["pin_code"] not in allowed]
+            if d["pin_code"] else issue("UNREADABLE", req, f"{d['file']}: PIN code not readable")
+            for d in docs if d["pin_code"] not in allowed]
 
 
 def rent_agreement_registered(req, docs, ctx):
@@ -131,7 +132,9 @@ def not_education_only(req, docs, ctx):
 
 
 def signed(req, docs, ctx):
-    return [issue("SELF_DECLARATION_INCOMPLETE", req, f"{d['file']}: not signed") for d in docs if not d["signed"]]
+    # Handwriting in a photo is not read, so a photo can show that a signature is there but not that it is missing.
+    return [issue("UNREADABLE", req, f"{d['file']}: no signature could be read in the photo, look for it on the paper") if d.get("photo")
+            else issue("SELF_DECLARATION_INCOMPLETE", req, f"{d['file']}: not signed") for d in docs if not d["signed"]]
 
 
 def income_matches_salary_slips(req, docs, ctx):
@@ -162,8 +165,10 @@ def income_matches_salary_slips(req, docs, ctx):
 
 def dob_matches_applicant(req, docs, ctx):
     want = ctx["form"]["dob"]
+    prints_dob = ("aadhaar", "pan", "passport", "driving_licence", "birth_certificate")
     return [issue("DOB_MISMATCH", req, f"{d['file']}: date of birth {d['dob']} does not match form {want}")
-            for d in docs if d["dob"] and d["dob"] != want]
+            if d["dob"] else issue("UNREADABLE", req, f"{d['file']}: date of birth not readable")
+            for d in docs if d["dob"] != want and (d["dob"] or d["doc_type"] in prints_dob)]
 
 
 # Bills, receipts, slips, certificates and lifetime IDs have no validity period, so a date the model reads as
@@ -183,7 +188,8 @@ def attested(req, docs, ctx):
     accepted = {"self": ["self", "gazetted"], "gazetted": ["gazetted"]}[need]
     # The self-declaration is an original, not a copy, so it is not attested.
     wanted = {"self": "self-attested", "gazetted": "attested by a Gazetted Officer"}[need]
-    return [issue("ATTESTATION_MISSING", req, f"{d['file']}: not {wanted}")
+    return [issue("UNREADABLE", req, f"{d['file']}: could not read in the photo that it is {wanted}, look at the paper") if d.get("photo")
+            else issue("ATTESTATION_MISSING", req, f"{d['file']}: not {wanted}")
             for d in docs if d["doc_type"] != "self_declaration" and d["attestation"] not in accepted]
 
 
@@ -213,13 +219,13 @@ def describe(d):
 
 def check_bundle(service, form, as_of, docs, settings, unread=()):
     """form: what the operator typed ({"name", "dob", "pin", "permanent_pin"}; the income certificate needs the PINs).
-    docs: extracted fields. unread: names of files that could not be read.
+    docs: extracted fields, with "photo": True for photos. unread: one message per document that could not be read.
     Returns the verdict, the issues, and the requirements that passed with their evidence."""
     card = load_card(service)
     form_pins = {"present_address_proof": form.get("pin"),
                  "permanent_address_proof": form.get("permanent_pin") or form.get("pin")}
     ctx = {"form": form, "form_pins": form_pins, "as_of": as_of, "settings": settings, "all_docs": docs}
-    issues = [issue("UNREADABLE", "all_documents", f"{file}: could not be read") for file in unread]
+    issues = [issue("UNREADABLE", "all_documents", message) for message in unread]
     passed = []
     for req in card["requirements"]:
         matching = [d for d in docs if d["doc_type"] in req["any_of"]]

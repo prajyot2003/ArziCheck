@@ -29,7 +29,7 @@ export type Session = {
   state: "AWAITING_DOCS" | "CHECKING" | "RESULT_READY" | "AWAITING_APPROVAL" | "FAILED";
   service: { id: string; name: string; requirements: { id: string; anyOf: string[] }[] };
   applicant: { name: string; dob: string; pin: string; permanentPin: string | null };
-  documents: { documentId: string; file: string; kind: string | null; status: "uploaded" | "read" | "unreadable"; aadhaarMasked: boolean }[];
+  documents: { documentId: string; file: string; kind: string | null; status: "uploaded" | "read" | "unreadable"; problem: string | null; numberHidden: boolean }[];
   progress: { step: string; done: number; total: number } | null;
   approvals: Approval[];
   result: CheckResult | null;

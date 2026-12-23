@@ -8,11 +8,12 @@ from openai import OpenAIError
 from pydantic import ValidationError
 
 from agent import service
-from agent.extract import DocFields, mask_aadhaar
+from agent.extract import DocFields, drop_unprinted, mask_aadhaar
 from agent.store import Store
 from tests.specimen_reader import read_specimen
 
 BUNDLES = Path(__file__).resolve().parent.parent / "data" / "bundles"
+PHOTOS = BUNDLES.parent / "photos"
 
 
 @pytest.fixture
@@ -25,12 +26,12 @@ def api(monkeypatch):
         yield client
 
 
-def start(api, bundle):
+def start(api, bundle, files=None):
     a = json.loads((BUNDLES / bundle / "form.json").read_text(encoding="utf-8"))["applicant"]
     applicant = {"name": a["name"], "dob": a["dob"], "pin": a["pin"], "permanentPin": a.get("permanent_pin")}
     r = api.post("/v1/sessions", json={"serviceHint": "DL-INCOME", "applicant": applicant})
     assert r.status_code == 201
-    upload(api, r.json()["sessionId"], *sorted((BUNDLES / bundle).glob("*.txt")))
+    upload(api, r.json()["sessionId"], *(files or sorted((BUNDLES / bundle).glob("*.txt"))))
     return r.json()["sessionId"]
 
 
@@ -142,7 +143,7 @@ def test_bad_requests_are_refused(api):
     sid = start(api, "b001")
     assert api.get("/v1/register", headers={"Authorization": "Bearer wrong"}).status_code == 401
     assert api.get("/v1/sessions/ses_nope").json()["error"]["code"] == "SESSION_NOT_FOUND"
-    assert send(api, sid, ("aadhaar.jpg", b"\xff\xd8")).json()["error"]["code"] == "UNSUPPORTED_FILE"
+    assert send(api, sid, ("aadhaar.pdf", b"%PDF")).json()["error"]["code"] == "UNSUPPORTED_FILE"
     assert send(api, sid, ("a.txt", b"\xff\xd8")).json()["error"]["code"] == "UNSUPPORTED_FILE"
     assert send(api, sid, ("a.txt", b"x" * 50_001)).json()["error"]["code"] == "FILE_TOO_LARGE"
     applicant = {"name": "Pooja Kumari", "dob": "2001-04-12", "pin": "11008"}
@@ -155,5 +156,39 @@ def test_aadhaar_number_is_never_stored(api):
     assert mask_aadhaar("Delhi - 110085, 05/11/2026, Rs 2,64,000") == "Delhi - 110085, 05/11/2026, Rs 2,64,000"
     sid = start(api, "b001")
     s = send(api, sid, ("aadhaar.txt", "आधार 1234 5678 9012")).json()
-    assert s["documents"][-1]["aadhaarMasked"] is True
+    assert s["documents"][-1]["numberHidden"] is True
     assert "1234 5678" not in json.dumps(service.store.get(sid))
+
+
+def test_photos_are_read_and_a_blurred_one_is_never_guessed(api):
+    clear = sorted((PHOTOS / "b019").glob("*.jpg"))
+    assert check(api, start(api, "b019", clear))["result"]["verdict"] == "READY"
+
+    sid = start(api, "b019", clear[1:] + [PHOTOS / "blurred" / "aadhaar.jpg"])
+    blurred = next(d for d in api.get(f"/v1/sessions/{sid}").json()["documents"] if d["file"] == "aadhaar.jpg")
+    assert blurred["status"] == "unreadable" and "in focus" in blurred["problem"]
+    s = check(api, sid)
+    assert s["result"]["verdict"] == "NEEDS_HUMAN" and s["approvals"] == []  # the identity proof is missing too
+
+
+def test_aadhaar_photo_is_held_back_when_its_number_was_not_found(api, monkeypatch):
+    monkeypatch.setattr(service, "read_photo", lambda data: "Unique Identification Authority of India\nPooja Kumari\n12B4")
+    sid = start(api, "b001")
+    d = send(api, sid, ("front.jpg", b"")).json()["documents"][-1]
+    assert d["status"] == "unreadable" and "masked Aadhaar" in d["problem"]
+    assert "12B4" not in json.dumps(service.store.get(sid))
+
+
+def test_misread_aadhaar_numbers_are_hidden_too():
+    for number in ("1234 5#78 9012", "1234 567 9012", "1234-5678-9012", "1234   5678   9012", "- 110085\n1234 5678 9012"):
+        masked = mask_aadhaar(number)
+        assert "1234" not in masked and masked.endswith("9012"), masked
+    assert mask_aadhaar("- 110085\n1234 5678 9012").startswith("- 110085")
+
+
+def test_values_the_model_made_up_are_dropped():
+    fields = read_specimen((BUNDLES / "b001" / "salary_slip.txt").read_text(encoding="utf-8"))
+    smudged = "Pay Slip\nEmployee Name : Pooja Kumari\nGross Earnings   [unreadable]"
+    assert drop_unprinted(fields.model_copy(), smudged).monthly_income is None
+    assert drop_unprinted(fields.model_copy(), "Pooja Kumari Gross Rs. 22,000").monthly_income == 22000
+    assert drop_unprinted(fields.model_copy(), "Puja Kumari Gross Rs. 22,000").name is None

@@ -26,6 +26,10 @@ A bundle is one application:
 
 The expected answer for each bundle is in `evals/cases.json`: the verdict, the issue codes, a note, and `operator_checked`.
 
+## Photos (`photos/`)
+
+Pictures of some bundles, made by `tools/make_photos.py` to look like phone photos of printed pages, plus one that is too blurred to read. Real photos of printed specimens are still to be taken. The privacy scan reads these pictures too.
+
 ## Privacy rules
 
 - Specimens only. Fictional names, `[SPECIMEN - NOT A REAL DOCUMENT]` on every document, and "Specimen ..." for every company, school and utility.
@@ -38,4 +42,4 @@ The expected answer for each bundle is in `evals/cases.json`: the verdict, the i
 2. Add its line to `evals/cases.json`.
 3. Ask the operator to check the label, then set `operator_checked` to `true`.
 
-There are 18 bundles so far. The target is 50 or more.
+There are 20 bundles so far. The target is 50 or more.
