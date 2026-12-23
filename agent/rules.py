@@ -104,9 +104,16 @@ def dob_matches_applicant(req, docs, ctx):
             for d in docs if d["dob"] and d["dob"] != want]
 
 
+# Bills, receipts, slips, certificates and lifetime IDs have no validity period, so a date the model reads as
+# "valid until" on them (a bill's payment due date, say) is never an expiry.
+NO_EXPIRY = {"aadhaar", "pan", "voter_id", "electricity_bill", "water_bill", "gas_bill", "telephone_bill",
+             "bank_passbook", "house_tax_receipt", "rent_receipt", "salary_slip", "school_fee_receipt",
+             "school_certificate", "birth_certificate", "self_declaration"}
+
+
 def not_expired(req, docs, ctx):
     return [issue("EXPIRED", req, f"{d['file']}: valid until {d['valid_until']}")
-            for d in docs if d["valid_until"] and d["valid_until"] < ctx["as_of"]]
+            for d in docs if d["doc_type"] not in NO_EXPIRY and d["valid_until"] and d["valid_until"] < ctx["as_of"]]
 
 
 def attested(req, docs, ctx):
