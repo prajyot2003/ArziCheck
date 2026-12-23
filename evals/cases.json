@@ -119,5 +119,39 @@
     "issues": [],
     "note": "Clean domicile bundle with a self-declaration written only in Hindi",
     "operator_checked": false
+  },
+  {
+    "bundle": "b015",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH"
+    ],
+    "note": "Delhi Aadhaar and form, but the electricity bill is for a Noida flat",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b016",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Declares 4,80,000 while the only slip shows 25,000 a month (3,00,000 a year)",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b017",
+    "verdict": "NEEDS_HUMAN",
+    "issues": [
+      "UNREADABLE"
+    ],
+    "note": "Salary slip amounts are smudged, so the declared income cannot be compared",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b018",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: lives in Munirka, permanent address in Janakpuri, and the form gives both PIN codes",
+    "operator_checked": false
   }
 ]

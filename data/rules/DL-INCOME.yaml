@@ -20,10 +20,10 @@ requirements:
     checks: [name_matches_applicant]   # dept: name on Aadhaar must match the applicant's name
   - id: present_address_proof     # district
     any_of: *address_docs
-    checks: [pin_in_delhi, rent_agreement_registered]
+    checks: [pin_in_delhi, form_address_proved, rent_agreement_registered]
   - id: permanent_address_proof   # district: same list as present address
     any_of: *address_docs
-    checks: [pin_in_delhi, rent_agreement_registered]
+    checks: [pin_in_delhi, form_address_proved, rent_agreement_registered]
   - id: income_proof              # dept: salary slip or other documents showing family income
     any_of: [salary_slip, other_income_document]
     checks: [name_matches_applicant]
@@ -33,7 +33,7 @@ requirements:
     any_of: [self_declaration]
     checks: [signed, name_matches_applicant, income_matches_salary_slips]
 
-checks_all_documents: [dob_matches_applicant, not_expired, attested]
+checks_all_documents: [dob_matches_applicant, addresses_match_form, not_expired, attested]
 
 # The two sources disagree, so the operator's office decides (data/operator_settings.yaml).
 attestation:

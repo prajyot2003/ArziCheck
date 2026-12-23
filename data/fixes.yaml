@@ -1,0 +1,15 @@
+# What to tell the operator for each issue code. One general fix per code.
+# Draft wording, not yet reviewed by an operator.
+
+DOC_MISSING: Add one of the accepted documents listed here, then check again.
+WRONG_DOC_TYPE: Replace it with a registered agreement or another accepted address proof.
+NAME_MISMATCH: If the form has a typing mistake, correct the form. Otherwise get this document corrected so the name matches the ID proof.
+DOB_MISMATCH: Check which date is right. Correct the form or get the document corrected, so both show the same date.
+ADDRESS_MISMATCH: Check which address is right. Correct the PIN code on the form, or replace this document with one that shows the address on the form.
+OUTSIDE_DELHI: This certificate is only for Delhi residents. The citizen should apply in the state where they live.
+RESIDENCE_UNDER_3_YEARS: Add an older residence proof from Delhi, dated at least 3 years ago.
+EDUCATION_ONLY_RESIDENCE: Add one residence proof that is not a school or college certificate, such as an electricity bill.
+EXPIRED: Replace it with a valid document.
+SELF_DECLARATION_INCOMPLETE: Correct the self-declaration and have the applicant sign it. If the family has other income, add proof of it.
+ATTESTATION_MISSING: Get this copy attested the way the office requires, then upload it again.
+UNREADABLE: Upload a clearer copy, or check this by hand against the original.

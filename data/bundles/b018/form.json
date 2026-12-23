@@ -1,0 +1,10 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Rohit Negi",
+    "dob": "1995-11-19",
+    "pin": "110067",
+    "permanent_pin": "110058"
+  }
+}

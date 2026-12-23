@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Sunita Yadav",
+    "dob": "1989-01-03",
+    "pin": "110045"
+  }
+}

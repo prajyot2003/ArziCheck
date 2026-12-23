@@ -2,7 +2,7 @@
 from agent.extract import blank_signature_line
 from agent.rules import check_bundle
 
-FORM = {"name": "Pooja Kumari", "dob": "2001-04-12"}
+FORM = {"name": "Pooja Kumari", "dob": "2001-04-12", "pin": "110085"}
 AS_OF = "2026-12-15"
 
 
@@ -23,8 +23,8 @@ def domicile_docs(*residence):
             doc("self_declaration", signed=True, attestation=None), *residence]
 
 
-def check(docs, service="DL-INCOME", attestation="self"):
-    result = check_bundle(service, FORM, AS_OF, docs, {"attestation": attestation})
+def check(docs, service="DL-INCOME", attestation="self", **form):
+    result = check_bundle(service, FORM | form, AS_OF, docs, {"attestation": attestation})
     return result["verdict"], {i["code"] for i in result["issues"]}
 
 
@@ -52,12 +52,41 @@ def test_outside_delhi_blocks():
     docs = income_docs()
     for d in docs:
         d["pin_code"] = "201301"
-    assert check(docs) == ("BLOCKED", {"OUTSIDE_DELHI"})
+    assert check(docs, pin="201301") == ("BLOCKED", {"OUTSIDE_DELHI"})
+
+
+def test_delhi_aadhaar_with_noida_bill_is_an_address_mismatch():
+    docs = income_docs()
+    docs[2]["pin_code"] = "201301"
+    assert check(docs) == ("FIX_NEEDED", {"ADDRESS_MISMATCH"})
+
+
+def test_two_addresses_pass_only_when_both_are_on_the_form():
+    docs = income_docs()
+    docs[0]["pin_code"] = "110058"  # Aadhaar still shows the family home
+    assert check(docs, permanent_pin="110058") == ("READY", set())
+    assert check(docs) == ("FIX_NEEDED", {"ADDRESS_MISMATCH"})
+    assert check(income_docs(), permanent_pin="110058") == ("FIX_NEEDED", {"ADDRESS_MISMATCH"})  # permanent address not proved
 
 
 def test_unsigned_and_under_declared_income():
     assert check(income_docs(signed=False))[1] == {"SELF_DECLARATION_INCOMPLETE"}
     assert check(income_docs(declared_annual_income=240000))[1] == {"SELF_DECLARATION_INCOMPLETE"}
+
+
+def test_over_declared_income_is_flagged_but_small_gaps_are_not():
+    assert check(income_docs(declared_annual_income=500000)) == ("FIX_NEEDED", {"SELF_DECLARATION_INCOMPLETE"})
+    assert check(income_docs(declared_annual_income=265000)) == ("READY", set())
+
+
+def test_income_amounts_that_were_not_read_need_a_human():
+    assert check(income_docs(declared_annual_income=None)) == ("NEEDS_HUMAN", {"UNREADABLE"})
+    docs = income_docs()
+    docs[1]["monthly_income"] = None
+    assert check(docs) == ("NEEDS_HUMAN", {"UNREADABLE"})
+    # A second income document may explain a higher declared figure, so a person compares them.
+    docs = income_docs(declared_annual_income=500000) + [doc("other_income_document")]
+    assert check(docs) == ("NEEDS_HUMAN", {"UNREADABLE"})
 
 
 def test_unregistered_rent_agreement():

@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Arjun Mehra",
+    "dob": "1991-08-22",
+    "pin": "110019"
+  }
+}
