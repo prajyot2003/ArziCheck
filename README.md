@@ -40,6 +40,7 @@ python -m evals.run v0                     # score every case, saves evals/resul
 | `evals/cases.json` | Expected verdict and issues for each bundle |
 | `evals/run.py` | Scores the checker; results go to `evals/results/` |
 | `tests/` | Rule tests and the privacy scan |
+| `discovery/` | Session notes and the draft problem statement |
 | `docs/plan.md` | The 3-week build plan: discovery, scope, architecture, agent design, evals and day-by-day schedule |
 
 More on the data, privacy rules and adding cases in [data/README.md](data/README.md).
