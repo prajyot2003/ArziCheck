@@ -21,7 +21,7 @@ Still to do:
 
 A bundle is one application:
 
-- `form.json`: the service, an `as_of` date and the applicant's name and date of birth as typed in the form. Every date check runs against `as_of`, so scores don't drift as real days pass.
+- `form.json`: the service, an `as_of` date and what the operator typed in the form: the applicant's name, date of birth and, for income certificates, the PIN code of the present address (plus `permanent_pin` if it differs). Every date check runs against `as_of`, so scores don't drift as real days pass.
 - One `.txt` per document: the text as it would come off a scan. File names are for people only; the checker never sees them.
 
 The expected answer for each bundle is in `evals/cases.json`: the verdict, the issue codes, a note, and `operator_checked`.
@@ -38,4 +38,4 @@ The expected answer for each bundle is in `evals/cases.json`: the verdict, the i
 2. Add its line to `evals/cases.json`.
 3. Ask the operator to check the label, then set `operator_checked` to `true`.
 
-The starter set has 14 bundles. The target is 50 or more.
+There are 18 bundles so far. The target is 50 or more.

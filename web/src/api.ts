@@ -1,0 +1,71 @@
+// The JSON contract with the server, and the one function that calls it.
+
+export type Status = "ok" | "issue" | "missing" | "unsure";
+export type Verdict = "READY" | "FIX_NEEDED" | "BLOCKED" | "NEEDS_HUMAN";
+
+export type Item = { requirementId: string; status: Status; evidence: string; issueCode?: string; fix?: string };
+
+export type CheckResult = {
+  asOf: string;
+  verdict: Verdict;
+  items: Item[];
+  summary: Record<Status, number>;
+  office: { applyAt: string; timeLimitDays: number; timeLimitSource: string };
+  sources: string[];
+};
+
+export type Approval = {
+  approvalId: string;
+  status: "pending" | "approved" | "rejected";
+  noteRequired: boolean;
+  note: string | null;
+  decidedAt: string | null;
+};
+
+export type ApiError = { code: string; message: string; retryable: boolean; requestId?: string | null };
+
+export type Session = {
+  sessionId: string;
+  state: "AWAITING_DOCS" | "CHECKING" | "RESULT_READY" | "AWAITING_APPROVAL" | "FAILED";
+  service: { id: string; name: string; requirements: { id: string; anyOf: string[] }[] };
+  applicant: { name: string; dob: string; pin: string; permanentPin: string | null };
+  documents: { documentId: string; file: string; kind: string | null; status: "uploaded" | "read" | "unreadable"; aadhaarMasked: boolean }[];
+  progress: { step: string; done: number; total: number } | null;
+  approvals: Approval[];
+  result: CheckResult | null;
+  error: ApiError | null;
+};
+
+export type RegisterRow = { sessionId: string; applicant: string; service: string; verdict: Verdict; note: string | null; approvedAt: string };
+
+/** Calls the server. Throws an ApiError when it refuses or can't be reached. */
+export async function api<T>(method: string, path: string, body?: object): Promise<T> {
+  const form = body instanceof FormData;
+  let data;
+  let ok = false;
+  try {
+    const reply = await fetch(`/api${path}`, {
+      method,
+      headers: body && !form ? { "content-type": "application/json" } : undefined, // the browser sets it for files
+      body: form ? body : body && JSON.stringify(body),
+    });
+    ok = reply.ok;
+    data = await reply.json();
+  } catch {
+    throw { code: "OFFLINE", message: "Can't reach ArziCheck. Check that it is running.", retryable: true } satisfies ApiError;
+  }
+  if (!ok) throw data.error;
+  return data;
+}
+
+/** "electricity_bill" -> "Electricity bill" */
+export function label(id: string) {
+  if (id === "pan") return "PAN";
+  if (id === "voter_id") return "Voter ID";
+  const words = id.replaceAll("_", " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+export function when(iso: string, time = true) {
+  return new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", ...(time && { timeStyle: "short" }) });
+}
