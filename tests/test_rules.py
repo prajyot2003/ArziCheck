@@ -7,7 +7,7 @@ AS_OF = "2026-12-15"
 
 
 def doc(doc_type, **fields):
-    base = {"file": f"{doc_type}.txt", "doc_type": doc_type, "name": "Pooja Kumari", "dob": None, "pin_code": "110085",
+    base = {"file": f"{doc_type}.txt", "doc_type": doc_type, "name": "Pooja Kumari", "guardian_name": None, "dob": None, "pin_code": "110085",
             "doc_date": None, "valid_until": None, "registered": None, "monthly_income": None,
             "declared_annual_income": None, "signed": None, "attestation": "self"}
     return base | fields
@@ -42,6 +42,27 @@ def test_spelling_variant_is_flagged():
     docs = income_docs()
     docs[1]["name"] = "Puja Kumari"
     assert check(docs) == ("FIX_NEEDED", {"NAME_MISMATCH"})
+
+
+def test_family_income():
+    def slip(name, monthly=22000):
+        docs = income_docs()
+        docs[0]["guardian_name"] = "Ramesh Prasad"
+        docs[1] |= {"name": name, "monthly_income": monthly}
+        return docs
+
+    assert check(slip("RAMESH PRASAD")) == ("READY", set())  # the father, named on the Aadhaar
+    assert check(slip("Ramesh Parsad")) == ("FIX_NEEDED", {"NAME_MISMATCH"})
+    assert check(slip("Sunita Devi")) == ("NEEDS_HUMAN", {"FAMILY_NOT_CONFIRMED"})  # maybe the mother: a person decides
+
+
+def test_two_earners_are_added_but_two_months_are_not():
+    docs = income_docs()
+    docs[0]["guardian_name"] = "Ramesh Prasad"
+    father = doc("salary_slip", name="Ramesh Prasad", monthly_income=30000)
+    assert check(docs + [father])[1] == {"SELF_DECLARATION_INCOMPLETE"}  # 2,64,000 declared, 6,24,000 earned
+    docs[3]["declared_annual_income"] = 624000
+    assert check(docs + [father, dict(father)]) == ("READY", set())
 
 
 def test_missing_expenditure_proof():

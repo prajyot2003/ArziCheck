@@ -23,6 +23,8 @@ class DocFields(BaseModel):
     doc_type: DocType
     name: str | None = Field(description="Name of the person the document belongs to, in English letters as printed. "
                                          "If printed only in Hindi, transliterate it.")
+    guardian_name: str | None = Field(description="Parent or spouse of that person: the name after S/O, D/O, W/O or "
+                                                  "Father's, Mother's or Husband's Name. Not the name after C/O.")
     dob: date | None = Field(description="Date of birth of that person")
     pin_code: str | None = Field(description="6-digit PIN code of the person's address on the document")
     doc_date: date | None = Field(description="Earliest date the document shows the person at this address: "

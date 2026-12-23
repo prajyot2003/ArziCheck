@@ -30,7 +30,7 @@ def read_specimen(text):
     name = find(r"Name\s*:\s*(.+?)(?:\s{2,}|$)", text) or find(r"^I, ([^,]+),", text) or find(r"^([A-Z][a-z]+ [A-Z][a-z]+)$", text) \
         or find(r"Parent: (.+)", text) or find(r"M[sr]\. ([\w ]+) \(Tenant\)", text)
     return DocFields(
-        doc_type=kind, name=name, dob=iso(find(r"(?:DOB|Date of Birth)\s*:\s*([\d/-]+)", text)),
+        doc_type=kind, name=name, guardian_name=find(r"[DSW]/O (?:Shri )?([A-Z][a-z]+(?: [A-Z][a-z]+)+)", text), dob=iso(find(r"(?:DOB|Date of Birth)\s*:\s*([\d/-]+)", text)),
         pin_code=None if kind in ("salary_slip", "school_fee_receipt") else find(r"- ([1-9]\d{5})\b", text),
         doc_date=None, valid_until=iso(find(r"Valid Till[^:]*:\s*([\d/-]+)", text)),
         registered="NOTARY" not in text if kind == "rent_agreement" else None,

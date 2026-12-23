@@ -153,5 +153,21 @@
     "issues": [],
     "note": "Clean: lives in Munirka, permanent address in Janakpuri, and the form gives both PIN codes",
     "operator_checked": false
+  },
+  {
+    "bundle": "b019",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: a student whose father's salary slip is the income proof; the Aadhaar names the father",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b020",
+    "verdict": "NEEDS_HUMAN",
+    "issues": [
+      "FAMILY_NOT_CONFIRMED"
+    ],
+    "note": "Student with the mother's salary slip; no other paper names the mother, so a person confirms it",
+    "operator_checked": false
   }
 ]

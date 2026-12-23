@@ -12,4 +12,5 @@ EDUCATION_ONLY_RESIDENCE: Add one residence proof that is not a school or colleg
 EXPIRED: Replace it with a valid document.
 SELF_DECLARATION_INCOMPLETE: Correct the self-declaration and have the applicant sign it. If the family has other income, add proof of it.
 ATTESTATION_MISSING: Get this copy attested the way the office requires, then upload it again.
+FAMILY_NOT_CONFIRMED: Check by hand that this person is in the applicant's family, or add income proof of the parent or spouse named on the ID proof.
 UNREADABLE: Upload a clearer copy, or check this by hand against the original.

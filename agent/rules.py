@@ -4,6 +4,7 @@ A document here is a dict of fields (see agent/extract.py) plus "file".
 Dates are ISO strings (YYYY-MM-DD), which sort correctly as plain strings.
 """
 import re
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import yaml
@@ -23,6 +24,7 @@ SEVERITY = {
     "EXPIRED": "block",
     "SELF_DECLARATION_INCOMPLETE": "block",
     "ATTESTATION_MISSING": "block",
+    "FAMILY_NOT_CONFIRMED": "needs_human",
     "UNREADABLE": "needs_human",
 }
 
@@ -57,6 +59,25 @@ def name_matches_applicant(req, docs, ctx):
             out.append(issue("UNREADABLE", req, f"{d['file']}: name not readable"))
         elif norm_name(d["name"]) != norm_name(want):
             out.append(issue("NAME_MISMATCH", req, f"{d['file']}: '{d['name']}' does not match form name '{want}'"))
+    return out
+
+
+def income_is_of_family(req, docs, ctx):
+    """Income proof may be in the name of the applicant, or of the parent or spouse on the ID proof or declaration."""
+    # ponytail: 0.8 separates Pooja/Puja Sharma (a misspelling) from Sunita/Puja Sharma (two people). Tune it with the name policy.
+    papers = ("aadhaar", "pan", "voter_id", "passport", "driving_licence", "self_declaration")
+    family = {norm_name(ctx["form"]["name"])}
+    family |= {norm_name(d["guardian_name"]) for d in ctx["all_docs"] if d["doc_type"] in papers and d["guardian_name"]}
+    out = []
+    for d in docs:
+        name = norm_name(d["name"] or "")
+        close = [f for f in family if SequenceMatcher(None, name, f).ratio() >= 0.8]
+        if not name:
+            out.append(issue("UNREADABLE", req, f"{d['file']}: name not readable"))
+        elif name not in family and close:
+            out.append(issue("NAME_MISMATCH", req, f"{d['file']}: '{d['name']}' is spelled '{close[0].title()}' on the other papers"))
+        elif name not in family:
+            out.append(issue("FAMILY_NOT_CONFIRMED", req, f"{d['file']}: '{d['name']}' is not named as family on the other papers"))
     return out
 
 
@@ -114,16 +135,20 @@ def signed(req, docs, ctx):
 
 
 def income_matches_salary_slips(req, docs, ctx):
-    """The declared family income is within 5% of 12 months of the salary slip."""
+    """The declared family income is within 5% of 12 months of the family's salary slips."""
     proofs = [d for d in ctx["all_docs"] if d["doc_type"] in ("salary_slip", "other_income_document")]
     # Only salary slip amounts are extracted, so any other income document is always left to the operator.
     unread = [d for d in proofs if not d["monthly_income"]] + [d for d in docs if d["declared_annual_income"] is None]
     out = [issue("UNREADABLE", req, f"{d['file']}: income amount not read, compare it by hand") for d in unread]
-    slips = [d["monthly_income"] for d in proofs if d["monthly_income"]]
-    if not slips:
+    earners = {}  # one amount per person, so slips for several months are not added together
+    for d in proofs:
+        if d["monthly_income"]:
+            who = norm_name(d["name"] or "")
+            earners[who] = max(earners.get(who, 0), d["monthly_income"])
+    if not earners:
         return out
-    # ponytail: one earner, and 5% is the plan's figure. Ask the operator how offices treat several earners or small gaps.
-    yearly = 12 * max(slips)
+    # ponytail: 5% is the plan's figure. Ask the operator how offices treat small gaps.
+    yearly = 12 * sum(earners.values())
     for d in docs:
         declared = d["declared_annual_income"]
         if declared is None:
@@ -131,7 +156,7 @@ def income_matches_salary_slips(req, docs, ctx):
         too_high = declared > yearly * 1.05 and not unread  # an unread proof may explain a higher figure
         if declared < yearly * 0.95 or too_high:
             out.append(issue("SELF_DECLARATION_INCOMPLETE", req,
-                             f"{d['file']}: declares {rupees(declared)} a year, salary slip shows {rupees(yearly)} a year"))
+                             f"{d['file']}: declares {rupees(declared)} a year, salary slips show {rupees(yearly)} a year"))
     return out
 
 
@@ -163,8 +188,8 @@ def attested(req, docs, ctx):
 
 
 CHECKS = {f.__name__: f for f in [
-    name_matches_applicant, pin_in_delhi, form_address_proved, addresses_match_form, rent_agreement_registered,
-    spans_3_years, not_education_only, signed, income_matches_salary_slips, dob_matches_applicant, not_expired, attested,
+    name_matches_applicant, income_is_of_family, pin_in_delhi, form_address_proved, addresses_match_form,
+    rent_agreement_registered, spans_3_years, not_education_only, signed, income_matches_salary_slips, dob_matches_applicant, not_expired, attested,
 ]}
 
 

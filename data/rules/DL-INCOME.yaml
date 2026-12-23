@@ -26,7 +26,7 @@ requirements:
     checks: [pin_in_delhi, form_address_proved, rent_agreement_registered]
   - id: income_proof              # dept: salary slip or other documents showing family income
     any_of: [salary_slip, other_income_document]
-    checks: [name_matches_applicant]
+    checks: [income_is_of_family]
   - id: expenditure_proof         # district: electricity bill, school fees of children, rent receipts
     any_of: [electricity_bill, school_fee_receipt, rent_receipt]
   - id: self_declaration          # dept: prescribed proforma; district: signed copy
