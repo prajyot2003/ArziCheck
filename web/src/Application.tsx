@@ -171,7 +171,8 @@ function Checklist({ session, result, quiet }: { session: Session; result: Check
   const [title, detail] = verdict(result);
   // Problems of one requirement that share the same advice become one entry, so the advice is given once.
   const problems: Item[][] = [];
-  for (const i of result.items.filter((i) => i.status !== "ok")) {
+  const open = result.items.filter((i) => i.status !== "ok").sort((a, b) => Number(a.status === "unsure") - Number(b.status === "unsure")); // things to fix first
+  for (const i of open) {
     const group = problems.find(([g]) => g.requirementId === i.requirementId && g.status === i.status && g.fix === i.fix);
     if (group) group.push(i);
     else problems.push([i]);
