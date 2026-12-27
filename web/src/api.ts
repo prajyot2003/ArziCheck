@@ -52,7 +52,11 @@ export type Usage = {
   recent: { at: string; model: string; ms: number; input_tokens: number | null; output_tokens: number | null; cost_usd: number | null; error: string | null }[];
 };
 
-export type RegisterRow = { sessionId: string; applicant: string; service: string; verdict: Verdict; note: string | null; approvedAt: string };
+/** One line of the applications list. */
+export type Row = {
+  sessionId: string; applicant: string; pin: string; service: string; state: Session["state"]; documents: number;
+  verdict: Verdict | null; summary: Record<Status, number> | null; approval: Approval["status"] | null; note: string | null; updatedAt: string;
+};
 
 /** Calls the server. Throws an ApiError when it refuses or can't be reached. */
 export async function api<T>(method: string, path: string, body?: object): Promise<T> {

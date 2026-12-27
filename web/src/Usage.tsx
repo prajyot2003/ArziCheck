@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, when, type ApiError, type Usage as UsageData } from "./api";
 
 const seconds = (ms: number | null) => (ms === null ? "None yet" : `${(ms / 1000).toFixed(1)} s`);
+const spread = (ms: UsageData["callMs"]) => (ms.p50 === null ? "None yet" : `${seconds(ms.p50)} typical (p50), ${seconds(ms.p95)} slow (p95)`);
 const dollars = (usd: number | null) => (usd === null ? "Not known" : `$${usd.toFixed(5)}`);
 
 /** For admins: how fast the model answers, what it costs and what went wrong. */
@@ -17,19 +18,17 @@ export default function Usage() {
   if (!usage) return <p>Loading...</p>;
   const errors = Object.entries(usage.errors).map(([code, n]) => `${n} ${code}`).join(", ");
   return (
-    <>
+    <div className="usage">
       <h1>Model usage</h1>
-      <p className="quiet">The latest {usage.calls} calls to the model. No document text or names are logged. Costs use the provider's list price.</p>
-      <section className="sheet">
-        <dl>
-          <div><dt>Checks that used the model</dt><dd>{usage.checks}</dd></div>
-          <div><dt>Reading time per check</dt><dd>{seconds(usage.checkMs.p50)} typical (p50), {seconds(usage.checkMs.p95)} slow (p95)</dd></div>
-          <div><dt>Time per call</dt><dd>{seconds(usage.callMs.p50)} typical (p50), {seconds(usage.callMs.p95)} slow (p95)</dd></div>
-          <div><dt>Cost per check</dt><dd>{dollars(usage.costPerCheckUsd)} (median)</dd></div>
-          <div><dt>Total cost</dt><dd>{dollars(usage.totalCostUsd)}</dd></div>
-          <div><dt>Errors</dt><dd>{errors || "None"}</dd></div>
-        </dl>
-      </section>
+      <p className="lead">The latest {usage.calls} calls to the model. No document text or names are logged. Costs use the provider's list price.</p>
+      <dl>
+        <div><dt>Checks that used the model</dt><dd>{usage.checks}</dd></div>
+        <div><dt>Reading time per check</dt><dd>{spread(usage.checkMs)}</dd></div>
+        <div><dt>Time per call</dt><dd>{spread(usage.callMs)}</dd></div>
+        <div><dt>Cost per check</dt><dd>{dollars(usage.costPerCheckUsd)} (median)</dd></div>
+        <div><dt>Total cost</dt><dd>{dollars(usage.totalCostUsd)}</dd></div>
+        <div><dt>Errors</dt><dd>{errors || "None"}</dd></div>
+      </dl>
       <h2>Latest calls</h2>
       <div className="scroll">
         <table>
@@ -44,6 +43,6 @@ export default function Usage() {
           </tbody>
         </table>
       </div>
-    </>
+    </div>
   );
 }

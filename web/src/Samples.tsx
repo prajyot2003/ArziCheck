@@ -5,20 +5,24 @@ type Props = { busy: boolean; open: (request: Promise<Session>) => void };
 
 export default function Samples({ busy, open }: Props) {
   const [samples, setSamples] = useState<Sample[]>([]);
+  const [opening, setOpening] = useState("");
 
   useEffect(() => {
     api<Sample[]>("GET", "/samples").then(setSamples, () => {}); // the rest of the page still works without the list
   }, []);
 
+  if (samples.length === 0) return null;
   return (
-    <section className="sheet samples">
-      <h2>Try a specimen application</h2>
-      <p className="quiet">Made-up people and documents. Opening one takes a few seconds while its photos are read.</p>
-      <ul className="documents">
+    <section className="samples">
+      <h2>Practise on a specimen</h2>
+      <p className="quiet">Made-up people and papers. Opening one takes a few seconds while its photos are read.</p>
+      <ul>
         {samples.map((s) => (
           <li key={s.id}>
-            <span><b>{s.title}</b> {s.about}</span>
-            <button className="secondary" disabled={busy} aria-label={`Open: ${s.title}`} onClick={() => open(api("POST", `/samples/${s.id}`))}>Open</button>
+            <button disabled={busy} aria-busy={busy && opening === s.id}
+              onClick={() => { setOpening(s.id); open(api("POST", `/samples/${s.id}`)); }}>
+              <b>{s.title}</b> <span>{s.about}</span>
+            </button>
           </li>
         ))}
       </ul>

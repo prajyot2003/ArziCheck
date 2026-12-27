@@ -1,94 +1,154 @@
-import { useEffect, useState } from "react";
-import { api, type ApiError, type Me, type Session } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { api, type ApiError, type Me, type Row, type Session } from "./api";
 import Application from "./Application";
-import SignIn from "./SignIn";
-import Start from "./Start";
+import Desk from "./Desk";
+import Landing from "./Landing";
+import New from "./New";
+import { Wordmark } from "./parts";
 import Usage from "./Usage";
 
 const POLL_MS = 2000;
 
-// The address bar holds the open application (#ses_...), so a refresh or a bookmark comes back to it.
-const openId = () => window.location.hash.slice(1);
+// The address bar holds the open page: #new, #usage or an application (#ses_...). A refresh or a bookmark comes back to it.
+const address = () => window.location.hash.slice(1);
+
+/** Changes the page. The applicant's name travels between the list and the application, where the browser can do that. */
+function turnPage(from: string, to: string, change: () => void) {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  const carry = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"]`)?.style.setProperty("view-transition-name", "applicant");
+  carry(to);
+  const turn = document.startViewTransition(() => { flushSync(change); carry(from); });
+  turn.ready.catch(() => {}); // a newer page change took over
+  turn.finished.finally(() => document.querySelectorAll<HTMLElement>("[data-id]").forEach((e) => e.style.removeProperty("view-transition-name")));
+}
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
-  const [id, setId] = useState(openId);
+  const [id, setId] = useState(address);
   const [session, setSession] = useState<Session | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
+  const user = me?.user;
+  const demo = user?.role === "demo";
+  const shown = useRef({ id, session }); // what is on screen now, for the handlers below
+  shown.current = { id, session };
 
-  /** Every button goes through here: send the request, show the new session or the error. */
+  function failed(e: ApiError) {
+    if (e.code === "SIGNED_OUT") loadMe(api("GET", "/auth/me")); // the sign-in ran out: ask again
+    setError(e);
+  }
+
+  /** Every button goes through here: send the request, show the new session or the error. Says whether it worked. */
   async function run(request: Promise<Session>) {
     setBusy(true);
     try {
       setSession(await request);
       setError(null);
+      return true;
     } catch (e) {
-      if ((e as ApiError).code === "SIGNED_OUT") loadMe(api("GET", "/auth/me")); // the sign-in ran out: ask again
-      setError(e as ApiError);
+      failed(e as ApiError);
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
+  /** Creates an application and opens it. */
+  const open = (created: Promise<Session>) => run(created.then((s) => {
+    window.location.hash = s.sessionId;
+    return s;
+  }));
+
   /** Signing in or out, and finding out at the start who is signed in. */
   function loadMe(request: Promise<Me>) {
-    request.then((m) => { setMe(m); setError(null); }, setError);
+    request.then((m) => turnPage("", "", () => {
+      setMe(m);
+      setError(null);
+      if (!m.user) { setSession(null); setRows(null); }
+    }), setError);
   }
 
   useEffect(() => loadMe(api("GET", "/auth/me")), []);
 
+  // Follow the address bar. An application is fetched first and shown when it is here, so no empty page flashes by.
   useEffect(() => {
-    const onHashChange = () => setId(openId());
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, []);
-
-  useEffect(() => {
-    setError(null);
-    if (!me?.user || !id || id === "usage") setSession(null);
-    else if (id !== session?.sessionId) run(api("GET", `/applications/${id}`));
-  }, [id, me?.user?.id]);
+    if (!user) return;
+    async function follow() {
+      const to = address();
+      let next = to.startsWith("ses_") ? shown.current.session : null;
+      let problem: ApiError | null = null;
+      if (to.startsWith("ses_") && next?.sessionId !== to) {
+        setBusy(true);
+        next = await api<Session>("GET", `/applications/${to}`).catch((e) => { problem = e; return null; });
+        setBusy(false);
+        if (address() !== to) return; // they have moved on meanwhile
+      }
+      turnPage(shown.current.id, to, () => { setId(to); setSession(next); setError(null); window.scrollTo(0, 0); });
+      if (problem) failed(problem);
+      if (!to) api<Row[]>("GET", "/applications").then(setRows, failed); // the list from last time shows until this arrives
+    }
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [user?.id]);
 
   const checking = session?.state === "CHECKING";
   useEffect(() => {
     if (!checking) return;
-    const timer = setInterval(() => run(api("GET", `/applications/${id}`)), POLL_MS);
+    const timer = setInterval(() => api<Session>("GET", `/applications/${id}`).then(setSession, failed), POLL_MS);
     return () => clearInterval(timer);
   }, [checking, id]);
 
+  // Keys: N starts an application, / searches, Esc goes back to the list.
+  useEffect(() => {
+    if (!user) return;
+    function onKey(e: KeyboardEvent) {
+      const typing = (e.target as HTMLElement).matches("input:not([type=radio]), textarea");
+      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector(":popover-open")) return;
+      if (e.key === "Escape" && !typing && address()) window.location.hash = "";
+      if (typing || address()) return;
+      if (e.key === "n" && !demo) window.location.hash = "new";
+      if (e.key === "/") { e.preventDefault(); document.getElementById("who")?.focus(); }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [user?.id]);
+
+  const alert = error && (
+    <p className="error" role="alert">
+      {error.message}
+      {error.requestId && <small> Reference: {error.requestId}</small>}
+    </p>
+  );
+
+  if (!me) return alert || <p className="loading">Loading...</p>;
+  if (!user) return <>{alert}<Landing me={me} busy={busy} signIn={loadMe} /></>;
+  if (id === "new" && !demo) return <>{alert}<New busy={busy} open={open} /></>;
   return (
     <>
       <header>
-        <a href="#">ArziCheck</a>
-        <span>Specimens only. Don't add a real person's documents yet.</span>
-        {me?.user && (
-          <nav>
-            {me.user.role === "admin" && <a href="#usage">Usage</a>}
-            <span>{me.user.name}</span>
-            <button className="link" onClick={() => { window.location.hash = ""; loadMe(api("POST", "/auth/logout")); }}>Sign out</button>
-          </nav>
-        )}
+        <a href="#" className="brand" aria-label="ArziCheck, all applications"><Wordmark /> <span>ArziCheck</span></a>
+        <span className="notice">Specimens only. Don't add a real person's documents yet.</span>
+        <nav>
+          {user.role === "admin" && <a href="#usage">Usage</a>}
+          <span>{user.name}</span>
+          <button className="link" onClick={() => { window.location.hash = ""; loadMe(api("POST", "/auth/logout")); }}>Sign out</button>
+          {!demo && <a className="button" href="#new">New application <kbd>N</kbd></a>}
+        </nav>
+        {busy && <i className="busy" />}
       </header>
       <main>
-        {error && (
-          <p className="error" role="alert">
-            {error.message}
-            {error.requestId && <small> Reference: {error.requestId}</small>}
-          </p>
-        )}
-        {!me ? (
-          !error && <p>Loading...</p>
-        ) : !me.user ? (
-          <SignIn me={me} busy={busy} signIn={loadMe} />
-        ) : id === "usage" ? (
+        {alert}
+        {id === "usage" ? (
           <Usage />
         ) : session && session.sessionId === id ? (
-          <Application key={session.sessionId} session={session} demo={me.user.role === "demo"} busy={busy} run={run} />
+          <Application key={session.sessionId} session={session} demo={demo} busy={busy} run={run} />
         ) : id ? (
-          <p>{error ? <a href="#">Back to start</a> : "Loading..."}</p>
+          <p>{error ? <a href="#">Back to applications</a> : "Loading..."}</p>
         ) : (
-          <Start demo={me.user.role === "demo"} busy={busy} run={run} />
+          <Desk demo={demo} busy={busy} rows={rows} open={open} />
         )}
       </main>
     </>
