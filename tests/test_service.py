@@ -1,8 +1,11 @@
 """The API from start to approval, with the model replaced by tests/specimen_reader.py."""
+import io
 import json
 import logging
 import os
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,12 +13,13 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from openai import OpenAIError
+from PIL import Image, ImageDraw, ImageFont
 from pydantic import ValidationError
 
-from agent import extract, service, workflow
+from agent import extract, photo, service, workflow
 from agent.extract import KIND_WORDS, DocFields, drop_unprinted, mask_aadhaar, printed_kind
 from agent.logs import Redacted
-from agent.photo import read_photo
+from agent.photo import UnreadablePhoto, hide_number_rows, read_photo
 from agent.store import Store, meta
 from tests.specimen_reader import read_specimen
 
@@ -202,6 +206,81 @@ def test_misread_aadhaar_numbers_are_hidden_too():
         masked = mask_aadhaar(number)
         assert "1234" not in masked and masked.endswith("9012"), masked
     assert mask_aadhaar("- 110085\n1234 5678 9012").startswith("- 110085")
+
+
+def photo_of(rows, turn=0):
+    page = Image.new("RGB", (1000, 120 + 90 * len(rows)), "white")
+    for n, row in enumerate(rows):
+        ImageDraw.Draw(page).text((80, 60 + 90 * n), row, fill="black", font=ImageFont.load_default(44))
+    out = io.BytesIO()
+    page.rotate(turn, expand=True).save(out, "JPEG")
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("turn", [0, 90, 180, 270])
+def test_a_number_is_hidden_whichever_way_the_photo_is_turned(api, monkeypatch, turn):
+    monkeypatch.setattr(service, "read_photo", read_photo)
+    sid = start(api, "b001")
+    card = photo_of(["Pooja Kumari", "Date of Birth: 12/04/2001", "FEMALE", "1234        5678        9012"], turn)
+    assert send(api, sid, ("card.jpg", card)).json()["documents"][-1]["numberHidden"] is True
+    rows = workflow.store.get(sid, "operator")["documents"][-1]["text"].splitlines()
+    assert (rows[0], rows[-1]) == ("Pooja Kumari", "XXXX XXXX 9012")
+
+
+def test_a_row_that_is_only_a_misread_number_is_hidden():
+    for row in ("0922   27291   2150", "0864   4412   2 2150", "0807   X XXXX 2150", "[unreadable]   4412   2150", "1234. 5678   2150"):
+        assert hide_number_rows(row) == "XXXX XXXX 2150", row
+    assert hide_number_rows("FEMALE\n0922   [unreadable]   [unreadable]") == "FEMALE\nXXXX XXXX XXXX"
+    for row in ("110035", "11/07/2007", "Delhi - 110035", "22000   22000", "22,000.00   22,000.00", "01/11/2026   30/11/2026",
+                "Gross Earnings   22000   Deductions   1800", "[unreadable]   [unreadable]   [unreadable]", "XXXX XXXX 6630"):
+        assert hide_number_rows(row) == row
+
+
+def test_a_thin_strip_is_not_a_paper():
+    with pytest.raises(UnreadablePhoto, match="too small"):
+        out = io.BytesIO()
+        Image.new("RGB", (3000, 2)).save(out, "PNG")
+        read_photo(out.getvalue())
+
+
+def test_photos_are_read_one_at_a_time(monkeypatch):
+    """Four phone photos at once used more memory than the live server has."""
+    at_once, most = [], []
+
+    def recognise(data):
+        at_once.append(data)
+        most.append(len(at_once))
+        time.sleep(0.02)
+        at_once.pop()
+        return SimpleNamespace(txts=())
+
+    monkeypatch.setattr(photo, "recognise", recognise)
+    with ThreadPoolExecutor(4) as people:
+        for reading in [people.submit(read_photo, b"") for _ in range(4)]:
+            assert isinstance(reading.exception(), UnreadablePhoto)
+    assert most == [1, 1, 1, 1]
+
+
+def test_photos_an_iphone_takes_on_the_page_all_have_one_name(api, monkeypatch):
+    monkeypatch.setattr(service, "read_photo", lambda data: "Pooja Kumari")
+    sid = start(api, "b001", [BUNDLES / "b001" / "aadhaar.txt"])
+    for _ in range(3):
+        s = send(api, sid, ("image.jpg", b"")).json()
+    assert [d["file"] for d in s["documents"]] == ["aadhaar.txt", "image.jpg", "image 2.jpg", "image 3.jpg"]
+    s = send(api, sid, ("aadhaar.txt", b"a corrected copy"), ("आधार कार्ड.jpg", b"")).json()  # and a Hindi name stays as it is
+    assert [d["file"] for d in s["documents"]] == ["image.jpg", "image 2.jpg", "image 3.jpg", "aadhaar.txt", "आधार कार्ड.jpg"]
+
+
+def test_a_fault_in_the_app_is_not_called_offline(api, monkeypatch):
+    def broken(data):
+        raise RuntimeError("Pooja Kumari")
+
+    sid = start(api, "b001")
+    monkeypatch.setattr(service, "read_photo", broken)
+    with TestClient(service.app, headers={**HEADERS, "X-Request-Id": "req_1"}, raise_server_exceptions=False) as client:
+        r = send(client, sid, ("a.jpg", b""))
+    assert (r.status_code, r.json()["error"]["code"], r.json()["error"]["requestId"]) == (500, "INTERNAL", "req_1")
+    assert "Pooja" not in r.text
 
 
 def test_values_the_model_made_up_are_dropped():

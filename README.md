@@ -139,11 +139,14 @@ Everyone sees only their own applications, and each demo visitor gets a workspac
 ## Photos and privacy
 
 - A photo is opened in memory, its printed text is read by [RapidOCR](https://github.com/RapidAI/RapidOCR) inside the app, and the photo is dropped. ArziCheck keeps no copy and never sends it to the LLM. (The web framework may hold a large upload in a temporary file for the seconds it takes to read.)
-- Numbers are masked before the text is saved or sent. If a photo looks like an Aadhaar card and no number was found to mask, the whole document is held back.
+- A sideways or upside-down photo is turned upright first, so that a long number stays in one row.
+- Numbers are masked before the text is saved or sent. In a photo, a row that is only a long number is masked even when parts of it were misread. If a photo looks like an Aadhaar card and no number was found to mask, the whole document is held back.
 - Text the reader is unsure of becomes `[unreadable]`. If that is most of the page, the operator is asked for a better photo and nothing is sent.
 - Unread details give NEEDS_HUMAN, never READY.
 
 The practice photos are computer-made. How well this reads real phone photos of printed pages has not been measured yet.
+
+Photos are read one at a time, because four phone photos at once need more than the 2 GB that the online server has.
 
 ## Issue codes
 

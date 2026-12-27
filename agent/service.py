@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, PastDate
 from agent import loop, sheets, workflow
 from agent.extract import mask_aadhaar
 from agent.logs import redact_server_logs
-from agent.photo import UnreadablePhoto, is_unmasked_aadhaar, read_photo
+from agent.photo import UnreadablePhoto, hide_number_rows, is_unmasked_aadhaar, read_photo
 from agent.rules import load_card
 from agent.store import tool_calls
 from agent.workflow import ApiError, found, new_id, now
@@ -99,6 +99,12 @@ app = FastAPI(title="ArziCheck agent", lifespan=lifespan, dependencies=[Depends(
 @app.exception_handler(ApiError)
 def api_error(request, e):
     return error_response(request, e.status, e.code, e.message)
+
+
+@app.exception_handler(Exception)
+def app_error(request, e):
+    """A fault in the app itself. The server log still gets the whole trace; without this the screen would say it is offline."""
+    return error_response(request, 500, "INTERNAL", "Something in the app went wrong. Try again.")
 
 
 @app.exception_handler(RequestValidationError)
@@ -210,7 +216,7 @@ def get_session(session_id: str, user: User):
 
 def to_document(filename, file):
     """An uploaded file to a document with masked text. A photo is read here and then dropped."""
-    name = re.sub(r"[^\w .()-]", "_", filename or "document")[-80:]
+    name = re.sub(r"[^\w\u0900-\u097f .()-]", "_", filename or "document")[-80:]  # \w leaves out Hindi vowel signs
     kind = os.path.splitext(name)[1].lower()
     if kind not in MAX_BYTES:
         raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: use a JPG or PNG photo. PDF and HEIC files can't be read yet.")
@@ -228,6 +234,8 @@ def to_document(filename, file):
     if not photo and not text.strip():
         raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: the file is empty.")
     masked = mask_aadhaar(text)  # the full number is never stored
+    if photo:
+        masked = hide_number_rows(masked)
     if photo and is_unmasked_aadhaar(masked):  # hold it back rather than risk sending a number the masking missed
         masked, problem = "", "the Aadhaar number could not be found and hidden, so this was not used. Upload a masked Aadhaar from myaadhaar.uidai.gov.in"
     return {"documentId": new_id("doc"), "file": name, "photo": photo, "kind": None, "problem": problem,
@@ -243,6 +251,13 @@ def add_documents(session_id: str, files: list[UploadFile], user: User):
     new = [to_document(f.filename, f.file) for f in files]
     with workflow.store.edit(session_id, user) as s:
         workflow.reopen(found(s))
+        taken = {d["file"] for d in s["documents"]}
+        for d in new:  # an iPhone calls every photo taken from a web page image.jpg, so there the same name is another paper
+            stem, kind = os.path.splitext(d["file"])
+            for n in range(2, MAX_FILES + 2):
+                if stem.lower() == "image" and d["file"] in taken:
+                    d["file"] = f"{stem} {n}{kind}"
+            taken.add(d["file"])
         names = {d["file"] for d in new}
         s["documents"] = [d for d in s["documents"] if d["file"] not in names] + new  # same name = corrected copy
         if len(s["documents"]) > MAX_FILES:
