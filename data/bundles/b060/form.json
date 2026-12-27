@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Praveen Solanki",
+    "dob": "2001-08-30",
+    "pin": "110097"
+  }
+}

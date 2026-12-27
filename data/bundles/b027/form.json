@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Harpreet Kaur",
+    "dob": "1997-03-12",
+    "pin": "110018"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Shabana Parveen",
+    "dob": "1990-11-30",
+    "pin": "110025"
+  }
+}
