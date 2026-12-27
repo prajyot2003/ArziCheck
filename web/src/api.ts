@@ -103,5 +103,9 @@ export function label(id: string) {
 }
 
 export function when(iso: string, time = true) {
-  return new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", ...(time && { timeStyle: "short" }) });
+  return new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", ...(time && { timeStyle: "short" }) });
 }
+
+/** Dates without a time are YYYY-MM-DD, counted in India like the server does. */
+export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+export const daysTo = (day: string, from = today()) => (Date.parse(day) - Date.parse(from)) / 86_400_000;

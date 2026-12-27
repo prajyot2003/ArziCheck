@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, when, type ApiError, type Usage as UsageData } from "./api";
+import { api, label, when, type ApiError, type Usage as UsageData } from "./api";
 
 const seconds = (ms: number | null) => (ms === null ? "None yet" : `${(ms / 1000).toFixed(1)} s`);
 const spread = (ms: UsageData["callMs"]) => (ms.p50 === null ? "None yet" : `${seconds(ms.p50)} typical (p50), ${seconds(ms.p95)} slow (p95)`);
@@ -24,7 +24,7 @@ export default function Usage() {
       <dl>
         <div><dt>Checks that used the model</dt><dd>{usage.checks}</dd></div>
         <div><dt>Questions to the assistant</dt><dd>{usage.questions}</dd></div>
-        <div><dt>Tools it asked for</dt><dd>{usage.tools.map((t) => `${t.count} ${t.tool} ${t.outcome}`).join(", ") || "None yet"}</dd></div>
+        <div><dt>Tools it asked for</dt><dd>{usage.tools.map((t) => `${label(t.tool)} ${t.count}${t.outcome === "ok" ? "" : ` (${t.outcome.replace("_", " ")})`}`).join(", ") || "None yet"}</dd></div>
         <div><dt>Reading time per check</dt><dd>{spread(usage.checkMs)}</dd></div>
         <div><dt>Time per call</dt><dd>{spread(usage.callMs)}</dd></div>
         <div><dt>Cost per check</dt><dd>{dollars(usage.costPerCheckUsd)} (median)</dd></div>

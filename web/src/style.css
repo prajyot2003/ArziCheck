@@ -96,8 +96,8 @@ header {
 .notice { color: var(--soft); }
 nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-left: auto; }
 nav .button { min-height: 38px; padding: 6px 14px; }
-.busy { position: absolute; inset: auto 0 -1px; height: 2px; overflow: hidden; animation: appear 0.2s 0.25s both; }
-.busy::after { content: ""; display: block; width: 30%; height: 100%; background: var(--ink); animation: run 1.1s ease-in-out infinite; }
+i.busy { position: absolute; inset: auto 0 -1px; height: 2px; overflow: hidden; animation: appear 0.2s 0.25s both; }
+i.busy::after { content: ""; display: block; width: 30%; height: 100%; background: var(--ink); animation: run 1.1s ease-in-out infinite; }
 main { padding: clamp(28px, 5vw, 56px) var(--side) 96px; }
 main > .error { margin-bottom: 24px; }
 
@@ -342,6 +342,73 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
 .needs dt { font-weight: 600; }
 .needs dd { color: var(--soft); }
 
+/* after approval: what is left to do, then the days until the certificate is due */
+.steps { display: grid; gap: 24px; margin-top: 8px; counter-reset: step; font-size: 16px; }
+.steps li { position: relative; display: grid; gap: 8px; justify-items: start; padding-left: 44px; counter-increment: step; }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: -4px; display: grid; place-items: center; width: 28px; height: 28px; border: 1.5px solid; border-radius: 50%; font-size: 15px; font-weight: 650; line-height: 1; }
+.steps .button, .steps form { margin-top: 6px; }
+.filing { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; font-size: 16px; }
+.filing label { font-size: 14px; }
+.filing input:not(#_) { width: 170px; margin-top: 4px; }
+.filing .link { min-height: 44px; }
+.due { display: grid; gap: 12px; }
+.due h3 { font-size: 24px; }
+.due.late { color: var(--red); }
+.days { display: flex; gap: 4px; max-width: 420px; }
+.days i { flex: 1; height: 26px; border: 1.5px solid; border-radius: 3px; }
+.days .gone { background: currentColor; }
+
+/* the assistant: a bar at the foot of the page that opens into the conversation */
+.application { padding-bottom: 40px; }
+.chat {
+  position: fixed; right: 24px; bottom: 20px; z-index: 4; width: 196px;
+  background: var(--sheet); border: 1px solid var(--line); border-radius: 30px; box-shadow: 0 8px 28px #2d332430;
+  transition: width 0.45s var(--glide), border-radius 0.3s, box-shadow 0.3s;
+}
+.chat.open { width: 400px; border-radius: 20px; box-shadow: 0 16px 50px #2d332445; }
+.chat h2 { font-size: 18px; }
+.chat form { display: grid; grid-template-columns: 1fr auto auto; align-items: end; gap: 10px; padding: 6px; }
+.chat textarea:not(#_) { field-sizing: content; min-height: 44px; max-height: 130px; margin: 0; padding: 10px 0 10px 16px; background: none; border: 0; outline: none; resize: none; }
+.chat textarea::placeholder { color: var(--soft); }
+.chat:not(.open):hover { box-shadow: 0 12px 34px #2d33243d; }
+.chat:focus-within { border-color: var(--ink); }
+.chat:not(.open) .go { display: none; }
+.chat kbd { align-self: center; margin-right: 12px; color: var(--soft); border-color: var(--line); }
+.chat .go { width: 44px; height: 44px; margin: 0; }
+.chat > .quiet { padding: 0 22px 14px; font-size: 13px; line-height: 1.35; }
+.talk { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.45s var(--glide); }
+.open .talk { grid-template-rows: 1fr; }
+.talk > div { overflow: hidden; }
+.talk-top { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 8px 22px; }
+.log { display: flex; flex-direction: column-reverse; max-height: min(440px, 100svh - 330px); overflow-y: auto; overscroll-behavior: contain; } /* reversed, so it stays at the newest message */
+.log ol { display: grid; gap: 16px; padding: 8px 22px 16px; }
+.log li { animation: rise 0.4s var(--glide); }
+.log p { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.45; }
+.log .operator { justify-self: end; max-width: 88%; padding: 9px 15px; background: #e9ece2; border-radius: 14px 14px 3px; }
+.log .failed { color: var(--red); }
+.log .stage { color: var(--soft); }
+.rules-say { display: grid; grid-template-columns: 18px 1fr; gap: 8px; margin-top: 10px; font-size: 15px; font-weight: 600; }
+.rules-say.READY { color: var(--green); }
+.rules-say.FIX_NEEDED, .rules-say.BLOCKED { color: var(--red); }
+.rules-say.NEEDS_HUMAN { color: var(--amber); }
+.slip { display: grid; gap: 10px; padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+.slip button { min-height: 40px; padding-inline: 16px; }
+.tries { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 10px 22px; }
+.tries button { min-height: 36px; padding: 6px 14px; border-radius: 20px; font-size: 15px; font-weight: 500; text-align: left; }
+
+/* the register in Google Sheets, beside the title of the list */
+.title:has(.sheet-link) { grid-template-columns: 1fr 330px; column-gap: 40px; }
+.title > * { grid-column: 1; }
+.title > .sheet-link { grid-column: 2; grid-row: 1 / span 3; align-self: start; }
+.sheet-link { display: grid; gap: 7px; justify-items: start; padding-left: 24px; border-left: 1px solid var(--line); font-size: 15px; line-height: 1.35; animation: appear 0.3s; }
+.sheet-link h2 { font-size: 18px; line-height: 1.15; }
+.sheet-link > p:not(.error) { color: var(--soft); }
+.sheet-link .buttons { gap: 4px 18px; color: var(--ink); }
+.sheet-link .stage { white-space: normal; }
+.sheet-link .link { line-height: 1.35; }
+#disconnect { padding: 20px; font-size: 16px; }
+#disconnect button { justify-content: center; margin-top: 14px; color: var(--paper); background: var(--ink); border-radius: 8px; font-weight: 600; }
+
 /* papers: sheets on a table, or a short list beside a result */
 .papers { display: grid; gap: 18px; justify-items: start; }
 .papers > * { width: 100%; }
@@ -402,6 +469,8 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
   .ask .cover { display: none; }
   .notice { order: 3; width: 100%; font-size: 14px; }
   aside { position: static; }
+  .title:has(.sheet-link) { grid-template-columns: 1fr; }
+  .title > .sheet-link { grid-column: 1; grid-row: auto; margin-top: 16px; }
 }
 @media (max-width: 640px) {
   nav > span, header .brand span, nav kbd { display: none; }
@@ -427,6 +496,10 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
   .foot .buttons button:last-child { flex: 1; }
   .finder > label + .part::before { display: none; }
   .problems li { padding: 18px; }
+  .chat { right: 12px; bottom: 12px; }
+  .chat:not(.open) { width: 150px; }
+  .chat.open { width: calc(100vw - 24px); }
+  .chat kbd { display: none; }
 }
 
 /* page changes: the applicant's name moves from the list into the page, and the rest fades */
@@ -455,14 +528,3 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }
-
-/* the assistant, the filing date and the Google Sheet */
-.chat { display: grid; gap: 14px; }
-.messages { display: grid; gap: 14px; }
-.messages p { white-space: pre-line; overflow-wrap: anywhere; }
-.messages .operator { padding: 10px 14px; background: #e9ece2; border-radius: 8px; }
-.messages .failed { color: var(--red); }
-.messages .thinking { color: var(--soft); }
-.chat form, .chat label { display: grid; gap: 10px; }
-.chat form button { justify-self: start; }
-.sheet-link { display: grid; gap: 14px; justify-items: start; margin-top: 56px; }

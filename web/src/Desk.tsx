@@ -1,6 +1,6 @@
 // The applications of the person signed in: search, a table and a board.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, when, type Row, type Session } from "./api";
+import { api, daysTo, when, type Row, type Session } from "./api";
 import { COLUMNS, Mark, stageOf, type Column } from "./parts";
 import Samples from "./Samples";
 import Sheet from "./Sheet";
@@ -25,8 +25,8 @@ export default function Desk({ demo, busy, rows, open }: Props) {
           <h1>{demo ? "Welcome to the demo" : "No applications yet"}</h1>
           <p className="lead">{demo ? "Open a specimen to see what ArziCheck finds in it." : "Start one when a customer brings their papers, or practise on a specimen first."}</p>
           {!demo && <p className="buttons"><a className="button" href="#new">New application</a></p>}
+          {!demo && <Sheet />}
         </div>
-        {!demo && <Sheet />}
         <Samples busy={busy} open={open} />
       </>
     );
@@ -42,13 +42,15 @@ export default function Desk({ demo, busy, rows, open }: Props) {
   const filtered = Boolean(wanted || column || age !== "Any time");
   const notes = found.some((r) => r.note);
   const clear = () => { setWho(""); setColumn(""); setAge("Any time"); };
-  const todo = [count("fix") && `${count("fix")} with papers to fix`, count("decide") && `${count("decide")} waiting for your decision`].filter(Boolean);
+  const late = rows.filter((r) => r.entry?.dueOn && daysTo(r.entry.dueOn) < 0).length;
+  const todo = [count("fix") && `${count("fix")} with papers to fix`, count("decide") && `${count("decide")} waiting for your decision`, late && `${late} past the due date`].filter(Boolean);
 
   return (
     <>
       <div className="title">
         <h1>Applications</h1>
         <p className="lead">{todo.length ? `${todo.join(", ")}.` : "Nothing is waiting for you."}</p>
+        {!demo && <Sheet />}
       </div>
 
       <search className="finder">
@@ -103,7 +105,6 @@ export default function Desk({ demo, busy, rows, open }: Props) {
           })}
         </div>
       )}
-      {!demo && <Sheet />}
       <Samples busy={busy} open={open} />
     </>
   );

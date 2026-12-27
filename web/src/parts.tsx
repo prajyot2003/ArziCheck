@@ -1,6 +1,6 @@
 // Small pieces that more than one screen draws.
 import type { ReactNode } from "react";
-import { when, type Row } from "./api";
+import { daysTo, when, type Row } from "./api";
 
 /** The word "arzi" (application) in Devanagari, drawn as an outline so that no Hindi font has to load. */
 export function Wordmark() {
@@ -11,10 +11,10 @@ export function Wordmark() {
   );
 }
 
-type CoverProps = { fields: [string, string][]; tied?: boolean; stamp?: "still" | "lands"; children?: ReactNode };
+type CoverProps = { fields: [string, string][]; tied?: boolean; stamp?: "still" | "lands"; words?: string; children?: ReactNode };
 
 /** The file cover. Red tape holds it shut until a person approves the application and stamps it. */
-export function Cover({ fields, tied = false, stamp, children }: CoverProps) {
+export function Cover({ fields, tied = false, stamp, words = "Ready to file", children }: CoverProps) {
   return (
     <div className="cover">
       <div className="card">
@@ -24,7 +24,7 @@ export function Cover({ fields, tied = false, stamp, children }: CoverProps) {
             <div key={name}><dt>{name}</dt><dd key={value}>{value}</dd></div>
           ))}
         </dl>
-        {stamp && <span className={`stamp ${stamp}`}>Ready to file</span>}
+        {stamp && <span key={words} className={`stamp ${stamp}`}>{words}</span>}
         <div className={tied ? "tape" : "tape off"} aria-hidden="true">
           <i /><i />
           <svg viewBox="-60 -30 120 120">
@@ -47,7 +47,10 @@ export const COLUMNS: Record<Column, string> = {
 
 /** Where an application stands: its column on the board, and the words for exactly this one. */
 export function stageOf(r: Row): { column: Column; text: string; mark: string } {
-  if (r.entry?.status === "filed") return { column: "filed", text: `Due ${when(r.entry.dueOn!, false)}`, mark: "done" };
+  if (r.entry?.status === "filed") {
+    const due = when(r.entry.dueOn!, false);
+    return daysTo(r.entry.dueOn!) < 0 ? { column: "filed", text: `Was due ${due}`, mark: "hand" } : { column: "filed", text: `Due ${due}`, mark: "done" };
+  }
   if (r.approval === "approved") return { column: "ready", text: "Ready to file", mark: "done" };
   if (r.approval === "rejected") return { column: "closed", text: "Not approved", mark: "closed" };
   if (r.approval === "pending") {

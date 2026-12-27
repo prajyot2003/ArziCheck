@@ -9,6 +9,8 @@ type Props = { session: Session; demo: boolean; busy: boolean; run: (request: Pr
 /** Lets a long file name wrap after an underscore. */
 const breakable = (file: string) => file.replaceAll("_", "_\u200b");
 
+const dayMonth = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+
 const things = (n: number) => (n === 1 ? "1 thing" : `${n} things`);
 
 /** The headline and the line under it. ArziCheck only says what it found; "ready to file" is for a person to say. */
@@ -25,10 +27,11 @@ export default function Application({ session: s, demo, busy, run }: Props) {
   const path = `/applications/${s.sessionId}`;
   const [uploading, setUploading] = useState(false);
   const [over, setOver] = useState(false);
-  const [decided, setDecided] = useState(false); // approved just now, so the stamp comes down instead of lying there already
+  const [stamping, setStamping] = useState(false); // approved or filed just now, so the stamp comes down instead of lying there already
   const checking = s.state === "CHECKING";
   const approval = s.approvals[0];
   const approved = approval?.status === "approved";
+  const filed = s.state === "SUBMITTED";
   const locked = checking || approved; // the server refuses changes too
   const canAdd = !locked && !demo;
 
@@ -37,7 +40,13 @@ export default function Application({ session: s, demo, busy, run }: Props) {
   useEffect(() => {
     if (opened.current) window.scrollTo({ top: 0, behavior: "smooth" });
     opened.current = true;
-  }, [Boolean(s.result), approved]);
+  }, [Boolean(s.result), approved, filed]);
+
+  async function record(filing: Promise<Session>) {
+    const ok = await run(filing);
+    if (ok) setStamping(true);
+    return ok;
+  }
 
   async function upload(chosen: FileList) {
     const files = [...chosen]; // a copy, because the list empties when the input is cleared
@@ -121,17 +130,9 @@ export default function Application({ session: s, demo, busy, run }: Props) {
 
       {approved && (
         <section className="filed">
-          <Cover stamp={decided ? "lands" : "still"} tied={false}
-            fields={[["Applicant", s.applicant.name], ["Certificate", "Income"], ["PIN code", s.applicant.pin], ["Date", when(approval.decidedAt!, false)]]} />
-          <div>
-            <h2>{s.state === "SUBMITTED" ? "Filed." : "Ready to file."}</h2>
-            <p>Approved {when(approval.decidedAt!)}.{approval.note && ` Note: ${approval.note}`}</p>
-            <p>
-              {s.state !== "SUBMITTED" && "Now file it on e-District. ArziCheck never files anything itself. "}The <a href={s.result!.office.timeLimitSource} target="_blank" rel="noreferrer">department page</a> says
-              it takes {s.result!.office.timeLimitDays} days.
-            </p>
-            <p className="buttons"><a className="button" href={s.result!.office.applyAt} target="_blank" rel="noreferrer">Open e-District Delhi</a></p>
-          </div>
+          <Cover stamp={stamping ? "lands" : "still"} words={filed ? `Filed ${dayMonth(s.entry!.filedOn!)}` : undefined}
+            fields={[["Applicant", s.applicant.name], ["Certificate", "Income"], ["PIN code", s.applicant.pin], ["Date", when(filed ? s.entry!.filedOn! : approval.decidedAt!, false)]]} />
+          <Filed session={s} busy={busy} record={record} />
         </section>
       )}
 
@@ -139,15 +140,13 @@ export default function Application({ session: s, demo, busy, run }: Props) {
         <div className="split">
           <Checklist session={s} result={s.result} quiet={approved} />
           <aside>
-            {approved && s.entry && <Filed session={s} busy={busy} run={run} />}
             {approval && !approved && (
               <Decision key={approval.approvalId} approval={approval} busy={busy}
                 decide={(decision, note) => {
-                  setDecided(decision === "approve");
+                  setStamping(decision === "approve");
                   run(api("POST", `${path}/approvals/${approval.approvalId}`, { decision, note }));
                 }} />
             )}
-            <Ask session={s} busy={busy} run={run} />
             {papers}
           </aside>
         </div>
@@ -161,10 +160,10 @@ export default function Application({ session: s, demo, busy, run }: Props) {
                 <div key={r.id}><dt>{label(r.id)}</dt><dd>{r.anyOf.length > 1 && "Any one: "}{r.anyOf.map(label).join(", ")}</dd></div>
               ))}
             </dl>
-            <Ask session={s} busy={busy} run={run} />
           </aside>
         </div>
       )}
+      <Ask session={s} busy={busy} run={run} record={record} />
     </div>
   );
 }
