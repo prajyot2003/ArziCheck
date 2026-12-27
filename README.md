@@ -4,7 +4,7 @@
 
 ArziCheck checks a Delhi Income or Domicile Certificate application before a cyber café or CSC operator files it on [e-District](https://edistrict.delhigovt.nic.in/), so it doesn't come back with a deficiency memo.
 
-**Status:** the income certificate works end to end with specimen photos and text, on your own computer or [online](docs/deploy.md). Domicile has rules and test cases but no screens yet. See [Not built yet](#not-built-yet).
+**Status:** the income certificate works end to end with specimen photos and text, on your own computer or [online](docs/deploy.md). The Google Sheets register and the assistant have been tested against stand-ins, not yet with a real Google account or the live model. Domicile has rules and test cases but no screens yet. See [Not built yet](#not-built-yet).
 
 ## How it works
 
@@ -12,13 +12,17 @@ ArziCheck checks a Delhi Income or Domicile Certificate application before a cyb
 2. **Check.** Plain Python rules compare those fields with the rule card for the service. The LLM never decides the verdict. See `agent/rules.py` and `data/rules/`.
 3. **Report.** A verdict and a checklist. Each problem names its requirement, the document it came from and what to do about it.
 4. **Approve.** A person approves the checklist before the application counts as ready to file. Approval stays closed while a problem is open, and needs a note when something couldn't be read. ArziCheck never files anything itself.
+5. **File and follow up.** The operator files it on e-District and records the date. ArziCheck works out when the certificate is due and keeps a row for it in the operator's own Google Sheet.
+
+At any point the operator can [ask the assistant](#the-assistant) about the open application.
 
 ```
 React (web/src)  ->  Express (web/server.js)  ->  Python agent (agent/service.py)  ->  LLM
-  screens              sign-in, limits, /api         photo text, masking, rules        reads masked text only
-                                                                |
-                                                                v
-                                                     SQLite here, Postgres online
+  screens              sign-in, limits, /api         photo text, masking, rules,       reads masked text,
+                                                     tools for the assistant           answers questions
+                                                          |              |
+                                                          v              v
+                                          SQLite here, Postgres online   the operator's Google Sheet
 ```
 
 | Verdict | Meaning |
@@ -49,6 +53,7 @@ python -m pytest                           # agent tests and privacy scan, no AP
 (cd web && npm test)                       # sign-in and access tests
 python -m agent.check data/bundles/b002    # check one application
 python -m evals.run v0                     # score every case, saves evals/results/v0.json
+python -m evals.journeys v1                # score the assistant on 14 conversations, about 35 LLM requests
 ```
 
 ## Layout
@@ -59,8 +64,11 @@ python -m evals.run v0                     # score every case, saves evals/resul
 | `agent/photo.py` | Reads the text in a photo on this computer, or says it can't |
 | `agent/rules.py` | Rule checks, issue codes and the verdict |
 | `agent/check.py` | Reads a bundle, runs both steps, prints the problems |
-| `agent/service.py` | The agent's API: sessions, background check, approval |
-| `agent/store.py` | Saves sessions and the log of model calls: SQLite (`var/app.db`), or Postgres when `DATABASE_URL` is set |
+| `agent/service.py` | The agent's API |
+| `agent/workflow.py` | What can happen to an application: check, approval, filing, its row in the sheet |
+| `agent/loop.py` | The assistant: its prompt, its tools, and the loop that runs them |
+| `agent/sheets.py` | Google Sheets: permission, retries, one row for each application |
+| `agent/store.py` | Saves sessions and the logs of model and tool calls: SQLite (`var/app.db`), or Postgres when `DATABASE_URL` is set |
 | `agent/logs.py` | Hides personal numbers in the server log |
 | `web/server.js` | Express gateway: serves the screens, checks who may do what and passes `/api` calls to the agent |
 | `web/auth.js` | Sign-in with Google, the demo, or this computer |
@@ -73,16 +81,40 @@ python -m evals.run v0                     # score every case, saves evals/resul
 | `data/fixes.yaml` | What to do about each issue code |
 | `data/operator_settings.yaml` | What the operator's SDM office accepts |
 | `data/bundles/` | Specimen applications with fictional names |
-| `data/samples.yaml` | The specimens anyone can open from the start page |
+| `data/samples.yaml` | The specimens anyone can open to practise |
 | `data/photos/` | Practice photos of some specimens, and one blurred one |
 | `tools/make_photos.py` | Makes practice photos from a bundle |
 | `evals/cases.json` | Expected verdict and issues for each bundle |
 | `evals/run.py` | Scores the checker; results go to `evals/results/` |
-| `tests/`, `web/server.test.js` | Rules, labelled income cases, API, sign-in and privacy scan. None of them call the LLM |
+| `evals/journeys.yaml`, `evals/journeys.py` | Conversations with the assistant, and what must be true after each |
+| `tests/`, `web/server.test.js` | Rules, labelled income cases, API, assistant, sheet, sign-in and privacy scan. None of them call the LLM or Google |
 | `docs/deploy.md` | Going online: what to set up, release, roll back, change keys |
 | `docs/plan.md` | The 3-week build plan: discovery, scope, architecture, agent design, evals and day-by-day schedule |
 
 More on the data, privacy rules and adding cases in [data/README.md](data/README.md).
+
+## The assistant
+
+A question starts a loop: the model asks for a tool, the code decides whether it may run, the result goes back to the model, and so on until it answers in words. It stops after 6 rounds or 2 minutes.
+
+| Tool | What it does |
+|---|---|
+| `find_procedure` | What a certificate needs, its fee and its time limit, from the rule card |
+| `read_document` | The fields of one document |
+| `check_application` | Runs the same rule check as the button, or returns the last result |
+| `propose_filed` | Shows the operator a card with the filing date. Nothing is recorded until they approve it |
+| `track_deadline` | When a filed application is due |
+
+- No tool approves anything, and none can open another application. Each tool runs only in the states where it makes sense, with arguments that fit its schema.
+- The model is told what the documents are, never what they say. That comes only from a tool, as data.
+- When an answer follows a check, the screen shows the verdict from the rules beside the model's words.
+
+## The Google Sheets register
+
+- The operator connects once. ArziCheck may use only the sheet it made (`drive.file`), and Google's permission is stored encrypted.
+- Each approved application is one row: ID, applicant, certificate, status, approval date, filing date, due date, note. Recording the filing date updates that row.
+- A failed write is tried 5 times with growing pauses. If it still fails, the application stays marked as waiting and the operator can try again. ArziCheck looks for the ID in the sheet before it adds a row, so nothing is added twice.
+- Applications approved before connecting are added when the operator connects.
 
 ## Who can do what
 
@@ -91,6 +123,8 @@ More on the data, privacy rules and adding cases in [data/README.md](data/README
 | Signs in with | nothing | Google, if on the list | Google, if on the list |
 | Open and check specimens | yes | yes | yes |
 | Add own documents | no | yes | yes |
+| Ask the assistant | 10 questions a day, shared by all visitors | 20 an hour | 20 an hour |
+| Keep a register in Google Sheets | no | yes | yes |
 | See speed, cost and errors of model calls | no | no | yes |
 
 Everyone sees only their own applications, and each demo visitor gets a workspace of their own. `./run.sh` adds "Use on this computer", an admin sign-in without an account. With it the server accepts connections from that computer only.
@@ -98,6 +132,7 @@ Everyone sees only their own applications, and each demo visitor gets a workspac
 ## What is logged
 
 - Every call to the model: time, tokens, cost at the provider's list price, and the error if there was one (`llm_calls` table, shown on the Usage page). Never the document text or the reply.
+- Every tool the assistant asked for: its name, whether it ran and how long it took (`tool_calls` table). Never its arguments or its result.
 - Every API request: a reference (`req_...`), the path, the status and the time. The screen shows the same reference with an error.
 - Aadhaar numbers, mobile numbers, PANs and email addresses are hidden in the agent's log, whatever a library prints.
 
@@ -136,7 +171,7 @@ Full addresses (only PIN codes are compared), whether a signature is missing fro
 
 A session moves only along these states, and the agent refuses anything else:
 
-`AWAITING_DOCS` → `CHECKING` → `RESULT_READY` → `AWAITING_APPROVAL` → `RESULT_READY`, with `FAILED` when a check stops and can be retried.
+`AWAITING_DOCS` → `CHECKING` → `RESULT_READY` → `AWAITING_APPROVAL` → `RESULT_READY` → `SUBMITTED` once the filing date is recorded, with `FAILED` when a check stops and can be retried.
 
 | Call | What it does |
 |---|---|
@@ -150,14 +185,17 @@ A session moves only along these states, and the agent refuses anything else:
 | `DELETE /api/applications/{sessionId}/documents/{documentId}` | Removes one |
 | `POST /api/applications/{sessionId}/check` | Starts a check and returns at once; the screen asks for the session every 2 seconds |
 | `POST /api/applications/{sessionId}/approvals/{approvalId}` | `{decision: "approve" or "reject", note}` |
-| `GET /api/register` | Applications approved as ready to file |
+| `POST /api/applications/{sessionId}/filed` | `{filedOn}`: the day it was filed on the portal. Sets the due date |
+| `POST /api/applications/{sessionId}/messages` | `{text}`: a question to the assistant. Returns at once; the answer appears in the session |
+| `GET /api/auth/sheet` | Asks Google for permission to make a sheet, then returns to the list |
+| `GET /api/sheet`, `POST /api/sheet/sync`, `DELETE /api/sheet` | The connected sheet, write what is waiting, disconnect |
 | `GET /api/usage` | Admin only: speed, cost and errors of model calls |
 | `GET /health` | Says whether both servers are up |
 
 ## Not built yet
 
 - PDFs, HEIC photos, Hindi-only documents and handwriting. A document like that is reported as not readable.
-- Domicile screens, chat, and answers from the official pages.
-- The Google Sheets register, and the tool-calling agent loop.
+- Domicile screens, and answers from the official pages beyond the rule card.
+- Deficiency memos and grievances after filing.
 - A consent step and automatic deletion of old applications. Until then only specimens should be used.
 - Confidence scores per field, and correcting a misread field on screen.

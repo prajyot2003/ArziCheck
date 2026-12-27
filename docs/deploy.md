@@ -37,7 +37,17 @@ Operators sign in with Google, and only addresses on your list get in.
 2. Create a client of type **Web application**. As the authorised redirect URI, paste the address that `deploy.sh` prints, which ends in `/api/auth/google/callback`.
 3. Run `./deploy.sh` again and paste the client ID, the client secret, your own Google address (it can see the usage page) and the operators' addresses.
 
-The app asks Google only for the email address, so the app can stay in "Testing" and [needs no review by Google](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview).
+To sign in, the app asks Google only for the email address.
+
+## Turn on the Google Sheets register
+
+With Google sign-in on, operators see **Connect Google Sheets** on their list of applications. It needs one more step from you:
+
+- In Google Auth Platform open **Audience** and press **Publish app**, so that the status is "In production". While it is "Testing", only the test users you list can connect, and [Google ends their permission after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration).
+
+The app asks for one permission, `drive.file`: it can make a sheet and change that sheet, and can't see the operator's other files. Google counts this as a [non-sensitive permission](https://developers.google.com/workspace/sheets/api/scopes), which needs no review of how the app uses it. `deploy.sh` turns on the Sheets API.
+
+The permission is stored encrypted with a key made from `GOOGLE_CLIENT_SECRET`. If you change that secret, every operator has to connect once more.
 
 ## Afterwards
 
@@ -55,6 +65,7 @@ When someone reports a problem, ask for the reference on their screen (`req_...`
 
 ## Limits to know
 
+- Demo visitors can ask the assistant 10 questions a day in total, because one question can take several requests to the model.
 - One server at most (`--max-instances 1`), because edits are locked inside one server. That also caps the cost.
 - The first visit after a quiet spell takes longer, because the server and the database both go to sleep.
 - Groq's free limits apply to everyone together. Demo visitors share saved readings of the specimens, so they use almost none of it.
