@@ -17,15 +17,17 @@ export default function App() {
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
 
-  /** Every button goes through here: send the request, show the new session or the error. */
+  /** Every button goes through here: send the request, show the new session or the error. Says whether it worked. */
   async function run(request: Promise<Session>) {
     setBusy(true);
     try {
       setSession(await request);
       setError(null);
+      return true;
     } catch (e) {
       if ((e as ApiError).code === "SIGNED_OUT") loadMe(api("GET", "/auth/me")); // the sign-in ran out: ask again
       setError(e as ApiError);
+      return false;
     } finally {
       setBusy(false);
     }

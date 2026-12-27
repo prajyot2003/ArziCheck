@@ -11,6 +11,7 @@ import re
 import statistics
 from contextlib import asynccontextmanager
 from datetime import datetime
+from functools import cache
 from math import ceil
 from pathlib import Path
 from typing import Annotated, Literal
@@ -325,6 +326,15 @@ def samples():
     return [{k: s[k] for k in ("id", "title", "about")} for s in SAMPLES.values()]
 
 
+@cache  # the photos never change, so each is read once per start
+def read_sample(sample_id):
+    documents = []
+    for path in sorted(p for pattern in SAMPLES[sample_id]["photos"] for p in DATA.glob(pattern)):
+        with path.open("rb") as f:
+            documents.append({**to_document(path.name, f), "specimen": True})
+    return documents
+
+
 @app.post("/v1/samples/{sample_id}", status_code=201)
 def open_sample(sample_id: str, user: User):
     sample = SAMPLES.get(sample_id)
@@ -332,10 +342,7 @@ def open_sample(sample_id: str, user: User):
         raise ApiError(404, "NOT_FOUND", "There is no such specimen.")
     form = json.loads((DATA / sample["form"]).read_text(encoding="utf-8"))
     applicant = Applicant(permanentPin=form["applicant"].pop("permanent_pin", None), **form["applicant"])
-    documents = []
-    for path in sorted(p for pattern in sample["photos"] for p in DATA.glob(pattern)):
-        with path.open("rb") as f:
-            documents.append({**to_document(path.name, f), "specimen": True})
+    documents = [{**d, "documentId": new_id("doc")} for d in read_sample(sample_id)]
     return add_session(user, form["service"], applicant, documents)
 
 

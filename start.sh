@@ -1,7 +1,7 @@
 #!/bin/sh
 # Starts the Python agent and the web server together. run.sh uses it on this computer, and the Dockerfile uses it online.
 # If one of the two stops, this stops the other as well, so the host can start the app afresh.
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 
 # Only these two servers share this secret, and it is new at each start.
 SERVICE_TOKEN=$(python -c 'import secrets; print(secrets.token_hex(16))')

@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { api, label, when, type Approval, type CheckResult, type Session, type Status } from "./api";
 
-type Props = { session: Session; demo: boolean; busy: boolean; run: (request: Promise<Session>) => Promise<void> };
+type Props = { session: Session; demo: boolean; busy: boolean; run: (request: Promise<Session>) => Promise<boolean> };
 
 const VERDICTS = {
   READY: ["Ready to file", "Every requirement is met."],
@@ -19,11 +19,14 @@ export default function Application({ session: s, demo, busy, run }: Props) {
   const locked = checking || approval?.status === "approved"; // the server refuses changes too
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const files = new FormData();
-    for (const file of event.target.files ?? []) files.append("files", file);
+    const files = [...(event.target.files ?? [])];
     event.target.value = ""; // so choosing the same file again still counts as a change
     setUploading(true);
-    await run(api("POST", `${path}/documents`, files));
+    for (const file of files) { // one at a time, because the host accepts at most 32 MB in one request
+      const body = new FormData();
+      body.append("files", file);
+      if (!(await run(api("POST", `${path}/documents`, body)))) break; // keep the error on screen
+    }
     setUploading(false);
   }
 
