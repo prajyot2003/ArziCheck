@@ -8,7 +8,7 @@ ArziCheck checks a Delhi Income or Domicile Certificate application before a cyb
 
 ## How it works
 
-1. **Read.** The app itself reads the text in a photo (`agent/photo.py`). Aadhaar and other long numbers are masked, then only the text goes to an LLM, which returns typed fields (document type, name, date of birth, PIN code, dates, income, signature, attestation). The reply must fit a JSON schema and is validated with Pydantic. Any name, PIN code, amount or year that isn't in the text is dropped. See `agent/extract.py`.
+1. **Read.** The app itself reads the text in a photo (`agent/photo.py`). Aadhaar and other long numbers are masked, then only the text goes to an LLM, which returns typed fields (document type, name, date of birth, PIN code, dates, income, signature, attestation). The reply must fit a JSON schema and is validated with Pydantic. Any name, PIN code, amount or year that isn't in the text is dropped, and so is a document type that the text doesn't support. See `agent/extract.py`.
 2. **Check.** Plain Python rules compare those fields with the rule card for the service. The LLM never decides the verdict. See `agent/rules.py` and `data/rules/`.
 3. **Report.** A verdict and a checklist. Each problem names its requirement, the document it came from and what to do about it.
 4. **Approve.** A person approves the checklist before the application counts as ready to file. Approval stays closed while a problem is open, and needs a note when something couldn't be read. ArziCheck never files anything itself.

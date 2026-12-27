@@ -18,7 +18,7 @@ from pydantic import ValidationError
 
 from agent import sheets
 from agent.check import SETTINGS
-from agent.extract import extract_fields, reading_key
+from agent.extract import DocFields, correct, extract_fields, reading_key
 from agent.rules import check_bundle, load_card
 from agent.store import Store
 
@@ -130,7 +130,8 @@ def read_fields(d, log_call):
     if fields is None:
         fields = extract_fields(d["text"], log_call).model_dump(mode="json")
         store.save_reading(key, fields)
-    return fields
+    # A saved answer outlives the code that corrected it, so correct it again with today's code.
+    return correct(DocFields.model_validate(fields), d["text"]).model_dump(mode="json")
 
 
 def read_document(d, log_call):
@@ -138,7 +139,11 @@ def read_document(d, log_call):
     if d["text"]:
         try:
             fields = read_fields(d, log_call)
-            d.update(status="read", problem=None, fields=fields, kind=fields["doc_type"], text=None)
+            if d.get("photo") and fields["doc_type"] == "other":  # don't call its requirement missing: the paper may be right here
+                d.update(status="unreadable", text=None,
+                         problem="could not tell what kind of paper this is. Take it again with the heading in focus, or remove it")
+            else:
+                d.update(status="read", problem=None, fields=fields, kind=fields["doc_type"], text=None)
         except ValidationError:  # the model's reply never fitted the schema: a person looks at this one
             d.update(status="unreadable", problem="could not be read")
 
