@@ -16,17 +16,29 @@ export type CheckResult = {
 
 export type Approval = {
   approvalId: string;
+  kind: "register_entry" | "mark_filed"; // ready to file, or filed on the portal
+  payload: { filedOn?: string; dueOn?: string };
   status: "pending" | "approved" | "rejected";
   noteRequired: boolean;
   note: string | null;
   decidedAt: string | null;
 };
 
+/** The approved application's line in the register. */
+export type Entry = {
+  status: "ready_to_file" | "filed"; approvedAt: string; note: string | null; filedOn: string | null; dueOn: string | null;
+  sheet: "waiting" | "saving" | "saved"; // whether the operator's Google Sheet has it
+};
+
+export type Message = { role: "operator" | "agent"; text: string; at: string; verdict?: Verdict | null; failed?: boolean };
+
+export type SheetStatus = { available: boolean; connected: boolean; expired: boolean; url: string | null; waiting: number };
+
 export type ApiError = { code: string; message: string; retryable: boolean; requestId?: string | null };
 
 export type Session = {
   sessionId: string;
-  state: "AWAITING_DOCS" | "CHECKING" | "RESULT_READY" | "AWAITING_APPROVAL" | "FAILED";
+  state: "AWAITING_DOCS" | "CHECKING" | "RESULT_READY" | "AWAITING_APPROVAL" | "SUBMITTED" | "FAILED";
   service: { id: string; name: string; requirements: { id: string; anyOf: string[] }[] };
   applicant: { name: string; dob: string; pin: string; permanentPin: string | null };
   documents: { documentId: string; file: string; kind: string | null; status: "uploaded" | "read" | "unreadable"; problem: string | null; numberHidden: boolean }[];
@@ -34,6 +46,9 @@ export type Session = {
   approvals: Approval[];
   result: CheckResult | null;
   error: ApiError | null;
+  entry: Entry | null;
+  messages: Message[];
+  thinking: boolean; // the assistant is working on an answer
 };
 
 /** Who is signed in, and which ways to sign in this server offers. */
@@ -45,17 +60,18 @@ export type Me = {
 export type Sample = { id: string; title: string; about: string };
 
 export type Usage = {
-  calls: number; checks: number; errors: Record<string, number>;
+  calls: number; checks: number; questions: number; errors: Record<string, number>;
   callMs: { p50: number | null; p95: number | null };
   checkMs: { p50: number | null; p95: number | null };
   totalCostUsd: number; costPerCheckUsd: number | null;
-  recent: { at: string; model: string; ms: number; input_tokens: number | null; output_tokens: number | null; cost_usd: number | null; error: string | null }[];
+  tools: { tool: string; outcome: string; count: number }[];
+  recent: { at: string; purpose: string; model: string; ms: number; input_tokens: number | null; output_tokens: number | null; cost_usd: number | null; error: string | null }[];
 };
 
 /** One line of the applications list. */
 export type Row = {
   sessionId: string; applicant: string; pin: string; service: string; state: Session["state"]; documents: number;
-  verdict: Verdict | null; summary: Record<Status, number> | null; approval: Approval["status"] | null; note: string | null; updatedAt: string;
+  verdict: Verdict | null; summary: Record<Status, number> | null; approval: Approval["status"] | null; note: string | null; entry: Entry | null; updatedAt: string;
 };
 
 /** Calls the server. Throws an ApiError when it refuses or can't be reached. */

@@ -23,6 +23,8 @@ export default function Usage() {
       <p className="lead">The latest {usage.calls} calls to the model. No document text or names are logged. Costs use the provider's list price.</p>
       <dl>
         <div><dt>Checks that used the model</dt><dd>{usage.checks}</dd></div>
+        <div><dt>Questions to the assistant</dt><dd>{usage.questions}</dd></div>
+        <div><dt>Tools it asked for</dt><dd>{usage.tools.map((t) => `${t.count} ${t.tool} ${t.outcome}`).join(", ") || "None yet"}</dd></div>
         <div><dt>Reading time per check</dt><dd>{spread(usage.checkMs)}</dd></div>
         <div><dt>Time per call</dt><dd>{spread(usage.callMs)}</dd></div>
         <div><dt>Cost per check</dt><dd>{dollars(usage.costPerCheckUsd)} (median)</dd></div>
@@ -32,11 +34,11 @@ export default function Usage() {
       <h2>Latest calls</h2>
       <div className="scroll">
         <table>
-          <thead><tr><th>Time</th><th>Model</th><th>Took</th><th>Tokens in / out</th><th>Cost</th><th>Error</th></tr></thead>
+          <thead><tr><th>Time</th><th>For</th><th>Model</th><th>Took</th><th>Tokens in / out</th><th>Cost</th><th>Error</th></tr></thead>
           <tbody>
             {usage.recent.map((c, n) => (
               <tr key={n}>
-                <td>{when(c.at)}</td><td>{c.model}</td><td>{seconds(c.ms)}</td>
+                <td>{when(c.at)}</td><td>{c.purpose === "assistant" ? "Question" : "Reading"}</td><td>{c.model}</td><td>{seconds(c.ms)}</td>
                 <td>{c.input_tokens ?? "?"} / {c.output_tokens ?? "?"}</td><td>{dollars(c.cost_usd)}</td><td>{c.error ?? ""}</td>
               </tr>
             ))}

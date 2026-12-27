@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, when, type Row, type Session } from "./api";
 import { COLUMNS, Mark, stageOf, type Column } from "./parts";
 import Samples from "./Samples";
+import Sheet from "./Sheet";
 
 type Props = { demo: boolean; busy: boolean; rows: Row[] | null; open: (request: Promise<Session>) => void };
 
@@ -25,6 +26,7 @@ export default function Desk({ demo, busy, rows, open }: Props) {
           <p className="lead">{demo ? "Open a specimen to see what ArziCheck finds in it." : "Start one when a customer brings their papers, or practise on a specimen first."}</p>
           {!demo && <p className="buttons"><a className="button" href="#new">New application</a></p>}
         </div>
+        {!demo && <Sheet />}
         <Samples busy={busy} open={open} />
       </>
     );
@@ -101,6 +103,7 @@ export default function Desk({ demo, busy, rows, open }: Props) {
           })}
         </div>
       )}
+      {!demo && <Sheet />}
       <Samples busy={busy} open={open} />
     </>
   );

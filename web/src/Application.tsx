@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { api, label, when, type Approval, type CheckResult, type Item, type Session, type Status } from "./api";
+import Ask from "./Ask";
+import Filed from "./Filed";
 import { Cover, Mark } from "./parts";
 
 type Props = { session: Session; demo: boolean; busy: boolean; run: (request: Promise<Session>) => Promise<boolean> };
@@ -122,10 +124,10 @@ export default function Application({ session: s, demo, busy, run }: Props) {
           <Cover stamp={decided ? "lands" : "still"} tied={false}
             fields={[["Applicant", s.applicant.name], ["Certificate", "Income"], ["PIN code", s.applicant.pin], ["Date", when(approval.decidedAt!, false)]]} />
           <div>
-            <h2>Ready to file.</h2>
+            <h2>{s.state === "SUBMITTED" ? "Filed." : "Ready to file."}</h2>
             <p>Approved {when(approval.decidedAt!)}.{approval.note && ` Note: ${approval.note}`}</p>
             <p>
-              Now file it on e-District. ArziCheck never files anything itself. The <a href={s.result!.office.timeLimitSource} target="_blank" rel="noreferrer">department page</a> says
+              {s.state !== "SUBMITTED" && "Now file it on e-District. ArziCheck never files anything itself. "}The <a href={s.result!.office.timeLimitSource} target="_blank" rel="noreferrer">department page</a> says
               it takes {s.result!.office.timeLimitDays} days.
             </p>
             <p className="buttons"><a className="button" href={s.result!.office.applyAt} target="_blank" rel="noreferrer">Open e-District Delhi</a></p>
@@ -137,6 +139,7 @@ export default function Application({ session: s, demo, busy, run }: Props) {
         <div className="split">
           <Checklist session={s} result={s.result} quiet={approved} />
           <aside>
+            {approved && s.entry && <Filed session={s} busy={busy} run={run} />}
             {approval && !approved && (
               <Decision key={approval.approvalId} approval={approval} busy={busy}
                 decide={(decision, note) => {
@@ -144,6 +147,7 @@ export default function Application({ session: s, demo, busy, run }: Props) {
                   run(api("POST", `${path}/approvals/${approval.approvalId}`, { decision, note }));
                 }} />
             )}
+            <Ask session={s} busy={busy} run={run} />
             {papers}
           </aside>
         </div>
@@ -157,6 +161,7 @@ export default function Application({ session: s, demo, busy, run }: Props) {
                 <div key={r.id}><dt>{label(r.id)}</dt><dd>{r.anyOf.length > 1 && "Any one: "}{r.anyOf.map(label).join(", ")}</dd></div>
               ))}
             </dl>
+            <Ask session={s} busy={busy} run={run} />
           </aside>
         </div>
       )}

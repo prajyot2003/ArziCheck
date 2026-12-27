@@ -94,12 +94,12 @@ export default function App() {
     return () => window.removeEventListener("hashchange", follow);
   }, [user?.id]);
 
-  const checking = session?.state === "CHECKING";
+  const working = session?.state === "CHECKING" || session?.thinking || session?.entry?.sheet === "saving";
   useEffect(() => {
-    if (!checking) return;
+    if (!working) return;
     const timer = setInterval(() => api<Session>("GET", `/applications/${id}`).then(setSession, failed), POLL_MS);
     return () => clearInterval(timer);
-  }, [checking, id]);
+  }, [working, id]);
 
   // Keys: N starts an application, / searches, Esc goes back to the list.
   useEffect(() => {
@@ -144,7 +144,7 @@ export default function App() {
         {id === "usage" ? (
           <Usage />
         ) : session && session.sessionId === id ? (
-          <Application key={session.sessionId} session={session} demo={demo} busy={busy} run={run} />
+          <Application key={session.sessionId} session={session} demo={demo} busy={busy || session.thinking} run={run} />
         ) : id ? (
           <p>{error ? <a href="#">Back to applications</a> : "Loading..."}</p>
         ) : (

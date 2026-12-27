@@ -1,6 +1,6 @@
 // Small pieces that more than one screen draws.
 import type { ReactNode } from "react";
-import type { Row } from "./api";
+import { when, type Row } from "./api";
 
 /** The word "arzi" (application) in Devanagari, drawn as an outline so that no Hindi font has to load. */
 export function Wordmark() {
@@ -40,13 +40,14 @@ export function Cover({ fields, tied = false, stamp, children }: CoverProps) {
   );
 }
 
-export type Column = "papers" | "fix" | "decide" | "ready" | "closed";
+export type Column = "papers" | "fix" | "decide" | "ready" | "filed" | "closed";
 export const COLUMNS: Record<Column, string> = {
-  papers: "Collecting papers", fix: "Fix papers", decide: "Your decision", ready: "Ready to file", closed: "Not going ahead",
+  papers: "Collecting papers", fix: "Fix papers", decide: "Your decision", ready: "Ready to file", filed: "Filed", closed: "Not going ahead",
 };
 
 /** Where an application stands: its column on the board, and the words for exactly this one. */
 export function stageOf(r: Row): { column: Column; text: string; mark: string } {
+  if (r.entry?.status === "filed") return { column: "filed", text: `Due ${when(r.entry.dueOn!, false)}`, mark: "done" };
   if (r.approval === "approved") return { column: "ready", text: "Ready to file", mark: "done" };
   if (r.approval === "rejected") return { column: "closed", text: "Not approved", mark: "closed" };
   if (r.approval === "pending") {

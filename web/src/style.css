@@ -282,7 +282,7 @@ th { color: var(--soft); font-weight: 400; }
 .goto { font-size: 17px; font-weight: 600; text-decoration: none; }
 .goto::after { content: ""; position: absolute; inset: 0; }
 .rows .note { max-width: 260px; color: var(--soft); }
-.board { display: grid; grid-template-columns: repeat(5, minmax(190px, 1fr)); gap: 16px; padding-top: 20px; overflow-x: auto; padding-bottom: 12px; }
+.board { display: grid; grid-template-columns: repeat(6, minmax(180px, 1fr)); gap: 16px; padding-top: 20px; overflow-x: auto; padding-bottom: 12px; }
 .board section { padding: 14px 10px 10px; background: #eceee6; border-radius: 12px; }
 .board .to-fix { background: var(--red-tint); }
 .board .to-decide { background: var(--amber-tint); }
@@ -416,7 +416,7 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
   .rows td:first-child { color: var(--ink); }
   .rows td:nth-child(3)::before { content: "PIN "; }
   .rows td:nth-child(4), .rows td:empty { display: none; }
-  .board { grid-template-columns: repeat(5, 78vw); scroll-snap-type: x proximity; }
+  .board { grid-template-columns: repeat(6, 78vw); scroll-snap-type: x proximity; }
   .board section { scroll-snap-align: start; }
   .findings li { grid-template-columns: 18px 1fr; }
   .findings button { grid-column: 2; justify-self: start; }
@@ -455,3 +455,14 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }
+
+/* the assistant, the filing date and the Google Sheet */
+.chat { display: grid; gap: 14px; }
+.messages { display: grid; gap: 14px; }
+.messages p { white-space: pre-line; overflow-wrap: anywhere; }
+.messages .operator { padding: 10px 14px; background: #e9ece2; border-radius: 8px; }
+.messages .failed { color: var(--red); }
+.messages .thinking { color: var(--soft); }
+.chat form, .chat label { display: grid; gap: 10px; }
+.chat form button { justify-self: start; }
+.sheet-link { display: grid; gap: 14px; justify-items: start; margin-top: 56px; }
