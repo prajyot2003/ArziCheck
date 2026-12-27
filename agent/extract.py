@@ -68,6 +68,52 @@ def hide_digit_runs(words):
     return " ".join(out)
 
 
+# Words that each kind of paper prints somewhere, in its heading or its rows. One is enough.
+KIND_WORDS = {
+    "aadhaar": "aadha|uidai|unique identification|आधार",
+    "pan": "permanent account|income tax department|आयकर",
+    "voter_id": "elector|election|निर्वाचन",
+    "passport": "passport|पासपोर्ट",
+    "driving_licence": "driving|licen[cs]e",
+    "ration_card": r"\bration|राशन",
+    "electricity_bill": "electric|power|units|kwh|बिजली",
+    "water_bill": "water|jal board|जल",
+    "gas_bill": "gas|गैस",
+    "telephone_bill": "phone|telecom|mobile|broadband|landline",
+    "bank_passbook": "bank|pass ?book|बैंक",
+    "house_tax_receipt": "tax|गृह कर",
+    "rent_agreement": r"\brent|lease|tenan|किराया",
+    "rent_receipt": r"\brent|किराया",
+    "salary_slip": "salary|pay ?slip|earnings|wage|वेतन",
+    "other_income_document": "income|salary|earning|pension|wage|आय|वेतन",
+    "school_fee_receipt": r"\bfee|शुल्क",
+    "school_certificate": "school|college|universit|student|board|विद्यालय",
+    "birth_certificate": "birth|जन्म",
+    "self_declaration": "declar|घोषणा",
+    "other_govt_document": "gov|department|authority|municipal|corporation|ministry|सरकार",
+}
+
+
+def printed_kind(kind, text):
+    """The model's document type if the text supports it. With no readable heading the model may guess one."""
+    if kind in KIND_WORDS and re.search(KIND_WORDS[kind], text, re.IGNORECASE):
+        return kind
+    # An Aadhaar card may have only a Hindi heading, which a photo loses. It is also the only accepted paper with a
+    # 12-digit number alone on a line, below a date of birth.
+    if re.search(r"^\W*[X*]{4} ?[X*]{4} ?\d{4}\W*$", text, re.MULTILINE) and re.search(r"DOB|of Birth|जन्म", text, re.IGNORECASE):
+        return "aadhaar"
+    return "other"
+
+
+def correct(fields, text):
+    """Undo what the model could not have read in this (masked) text. Doing it twice changes nothing."""
+    fields.doc_type = printed_kind(fields.doc_type, text)
+    # Text inside a document can talk the model into "signed"; a blank signature line overrides it.
+    if fields.signed and blank_signature_line(text):
+        fields.signed = False
+    return drop_unprinted(fields, text)
+
+
 def drop_unprinted(fields, text):
     """Clear any name, date, PIN code or amount that is not in the text, so a guess by the model counts as not read."""
     digits = "".join(str(unicodedata.digit(c, c)) for c in text if c not in ", \t")  # 2,64,000 -> 264000, ११० -> 110
@@ -162,7 +208,4 @@ def extract_fields(text, log_call=log_to_file):
                 raise
             continue
         log_call(describe_call(model, start, resp))
-        # Text inside a document can talk the model into "signed"; a blank signature line overrides it.
-        if fields.signed and blank_signature_line(text):
-            fields.signed = False
-        return drop_unprinted(fields, text)
+        return correct(fields, text)

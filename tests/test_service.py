@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import re
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from openai import OpenAIError
 from pydantic import ValidationError
 
 from agent import extract, service, workflow
-from agent.extract import DocFields, drop_unprinted, mask_aadhaar
+from agent.extract import KIND_WORDS, DocFields, drop_unprinted, mask_aadhaar, printed_kind
 from agent.logs import Redacted
 from agent.photo import read_photo
 from agent.store import Store, meta
@@ -210,6 +211,55 @@ def test_values_the_model_made_up_are_dropped():
     assert drop_unprinted(fields.model_copy(), "Pooja Kumari Gross Rs. 22,000").monthly_income == 22000
     assert drop_unprinted(fields.model_copy(), "Puja Kumari Gross Rs. 22,000").name is None
     assert drop_unprinted(fields.model_copy(), "Surname\nKUMARI\nGiven Name\nPOOJA").name == "Pooja Kumari"
+
+
+FILE_KINDS = {"college_certificate": "school_certificate", "income_tax_return": "other_income_document"}
+
+
+def test_the_right_document_type_is_kept_for_every_specimen():
+    for path in BUNDLES.glob("*/*.txt"):
+        stem = re.sub(r"_(\d+|father|november|october)$", "", path.stem)  # salary_slip_father, electricity_bill_2022
+        kind = FILE_KINDS.get(stem, stem)
+        assert kind in KIND_WORDS, path
+        assert printed_kind(kind, mask_aadhaar(path.read_text(encoding="utf-8"))) == kind, path
+
+
+@pytest.mark.parametrize("path", sorted(PHOTOS.glob("b0*/aadhaar.jpg")), ids=lambda p: p.parent.name)
+def test_an_aadhaar_photo_is_known_by_its_number_whatever_the_model_says(path):
+    text = mask_aadhaar(read_photo_once(path.read_bytes()))
+    assert "aadha" not in text.lower() and "आधार" not in text  # its heading is in Hindi, which the photo reader can't read
+    assert {printed_kind(kind, text) for kind in [*KIND_WORDS, "other"]} == {"aadhaar"}
+
+
+def test_a_number_alone_does_not_make_a_paper_an_aadhaar():
+    assert printed_kind("bank_passbook", "SPECIMEN BANK\nDate of Birth: 12/04/2001\nXXXX XXXX 1234") == "bank_passbook"
+    assert printed_kind("salary_slip", "[unreadable]\nXXXX XXXX 1234") == "other"
+    assert printed_kind("self_declaration", "SELF DECLARATION\nDate of Birth: 12/04/2001\nAadhaar No. XXXX XXXX 1234") == "self_declaration"
+
+
+def test_a_photo_the_model_takes_for_another_paper(api, monkeypatch):
+    """What the live model did on 28 December: it called the Aadhaar photo a self-declaration."""
+    def read(text, log_call):
+        fields = read_specimen(text)
+        return fields.model_copy(update={"doc_type": "self_declaration", "signed": True}) if fields.doc_type == "aadhaar" else fields
+
+    monkeypatch.setattr(workflow, "extract_fields", read)  # its wrong answer is saved, as it was before this was corrected
+    for _ in range(2):
+        s = check(api, api.post("/v1/samples/in-order").json()["sessionId"])
+        assert s["result"]["verdict"] == "READY" and {i["status"] for i in s["result"]["items"]} == {"ok"}
+
+
+def test_a_photo_without_a_readable_heading_goes_to_a_person(api, monkeypatch):
+    monkeypatch.setattr(service, "read_photo", lambda data: "[unreadable]\nPooja Kumari\nDelhi - 110085\nRs. 900")
+    monkeypatch.setattr(workflow, "extract_fields", lambda text, log_call: extract.correct(
+        read_specimen(text).model_copy(update={"doc_type": "electricity_bill"} if "900" in text else {}), text))
+    texts = [p for p in sorted((BUNDLES / "b001").glob("*.txt")) if p.stem != "electricity_bill"]
+    sid = start(api, "b001", texts)
+    send(api, sid, ("bill.jpg", b""))
+    s = check(api, sid)
+    d = next(d for d in s["documents"] if d["file"] == "bill.jpg")
+    assert d["status"] == "unreadable" and "what kind of paper" in d["problem"]
+    assert s["result"]["verdict"] == "NEEDS_HUMAN" and s["approvals"] == []
 
 
 def test_nobody_can_open_another_users_application(api):
