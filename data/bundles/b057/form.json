@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Pallavi Deshmukh",
+    "dob": "1998-12-12",
+    "pin": "110030"
+  }
+}

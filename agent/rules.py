@@ -4,39 +4,49 @@ A document here is a dict of fields (see agent/extract.py) plus "file".
 Dates are ISO strings (YYYY-MM-DD), which sort correctly as plain strings.
 """
 import re
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import yaml
 
-RULES_DIR = Path(__file__).resolve().parent.parent / "data" / "rules"
+DATA = Path(__file__).resolve().parent.parent / "data"
+FIXES = yaml.safe_load((DATA / "fixes.yaml").read_text(encoding="utf-8"))  # issue code -> what to do about it
 
 SEVERITY = {
     "DOC_MISSING": "block",
     "WRONG_DOC_TYPE": "block",
     "NAME_MISMATCH": "block",
     "DOB_MISMATCH": "block",
+    "ADDRESS_MISMATCH": "block",
     "OUTSIDE_DELHI": "block",
     "RESIDENCE_UNDER_3_YEARS": "block",
     "EDUCATION_ONLY_RESIDENCE": "block",
     "EXPIRED": "block",
     "SELF_DECLARATION_INCOMPLETE": "block",
     "ATTESTATION_MISSING": "block",
+    "FAMILY_NOT_CONFIRMED": "needs_human",
     "UNREADABLE": "needs_human",
 }
 
 
 def load_card(service):
-    return yaml.safe_load((RULES_DIR / f"{service}.yaml").read_text(encoding="utf-8"))
+    return yaml.safe_load((DATA / "rules" / f"{service}.yaml").read_text(encoding="utf-8"))
 
 
 def issue(code, requirement, message):
-    return {"code": code, "severity": SEVERITY[code], "requirement": requirement, "message": message}
+    return {"code": code, "severity": SEVERITY[code], "requirement": requirement, "message": message,
+            "fix": FIXES[code]}
 
 
 def norm_name(name):
     # "POOJA  Kumari." -> "pooja kumari"
     # ponytail: exact match after this; spelling variants (Pooja/Puja) are flagged. Agree a name policy with the operator.
     return " ".join(re.sub(r"[^a-z]", " ", name.lower()).split())
+
+
+def rupees(n):
+    # 264000 -> "Rs 2,64,000"
+    return "Rs " + re.sub(r"(\d)(?=(\d\d)+\d$)", r"\1,", str(n))
 
 
 # --- checks: each takes (requirement id, matching documents, context) and returns a list of issues ---
@@ -52,6 +62,25 @@ def name_matches_applicant(req, docs, ctx):
     return out
 
 
+def income_is_of_family(req, docs, ctx):
+    """Income proof may be in the name of the applicant, or of the parent or spouse on the ID proof or declaration."""
+    # ponytail: 0.8 separates Pooja/Puja Sharma (a misspelling) from Sunita/Puja Sharma (two people). Tune it with the name policy.
+    papers = ("aadhaar", "pan", "voter_id", "passport", "driving_licence", "self_declaration")
+    family = {norm_name(ctx["form"]["name"])}
+    family |= {norm_name(d["guardian_name"]) for d in ctx["all_docs"] if d["doc_type"] in papers and d["guardian_name"]}
+    out = []
+    for d in docs:
+        name = norm_name(d["name"] or "")
+        close = [f for f in family if SequenceMatcher(None, name, f).ratio() >= 0.8]
+        if not name:
+            out.append(issue("UNREADABLE", req, f"{d['file']}: name not readable"))
+        elif name not in family and close:
+            out.append(issue("NAME_MISMATCH", req, f"{d['file']}: '{d['name']}' is spelled '{close[0].title()}' on the other papers"))
+        elif name not in family:
+            out.append(issue("FAMILY_NOT_CONFIRMED", req, f"{d['file']}: '{d['name']}' is not named as family on the other papers"))
+    return out
+
+
 def pin_in_delhi(req, docs, ctx):
     pins = [d["pin_code"] for d in docs if d["pin_code"]]
     if not pins:
@@ -59,6 +88,25 @@ def pin_in_delhi(req, docs, ctx):
     if not any(p.startswith("110") for p in pins):  # every Delhi PIN code starts with 110
         return [issue("OUTSIDE_DELHI", req, f"PIN code {', '.join(pins)} is not in Delhi")]
     return []
+
+
+def form_address_proved(req, docs, ctx):
+    """At least one proof shows the PIN code the form gives for this address."""
+    want = ctx["form_pins"][req]
+    pins = [d["pin_code"] for d in docs if d["pin_code"]]
+    if pins and want not in pins:  # no readable PIN at all is reported by pin_in_delhi
+        return [issue("ADDRESS_MISMATCH", req, f"no document shows PIN code {want} from the form")]
+    return []
+
+
+def addresses_match_form(req, docs, ctx):
+    """Every document shows a PIN code, and it is one from the form."""
+    # ponytail: compares PIN codes, not full addresses, so two addresses under one PIN pass. Add an address field if
+    # operators see returns for those.
+    allowed = set(ctx["form_pins"].values())
+    return [issue("ADDRESS_MISMATCH", req, f"{d['file']}: PIN code {d['pin_code']} is not on the form ({', '.join(sorted(allowed))})")
+            if d["pin_code"] else issue("UNREADABLE", req, f"{d['file']}: PIN code not readable")
+            for d in docs if d["pin_code"] not in allowed]
 
 
 def rent_agreement_registered(req, docs, ctx):
@@ -84,42 +132,70 @@ def not_education_only(req, docs, ctx):
 
 
 def signed(req, docs, ctx):
-    return [issue("SELF_DECLARATION_INCOMPLETE", req, f"{d['file']}: not signed") for d in docs if not d["signed"]]
+    # Handwriting in a photo is not read, so a photo can show that a signature is there but not that it is missing.
+    return [issue("UNREADABLE", req, f"{d['file']}: no signature could be read in the photo, look for it on the paper") if d.get("photo")
+            else issue("SELF_DECLARATION_INCOMPLETE", req, f"{d['file']}: not signed") for d in docs if not d["signed"]]
 
 
 def income_matches_salary_slips(req, docs, ctx):
-    slips = [d["monthly_income"] for d in ctx["all_docs"] if d["doc_type"] == "salary_slip" and d["monthly_income"]]
-    if not slips:
-        return []
-    yearly = 12 * max(slips)
-    # ponytail: one earner, no tolerance. Ask the operator how offices treat several slips or small gaps.
-    return [issue("SELF_DECLARATION_INCOMPLETE", req,
-                  f"{d['file']}: declares Rs {d['declared_annual_income']} a year, salary slip shows Rs {yearly} a year")
-            for d in docs if d["declared_annual_income"] is not None and d["declared_annual_income"] < yearly]
+    """The declared family income is within 5% of 12 months of the family's salary slips."""
+    proofs = [d for d in ctx["all_docs"] if d["doc_type"] in ("salary_slip", "other_income_document")]
+    # Only salary slip amounts are extracted, so any other income document is always left to the operator.
+    unread = [d for d in proofs if not d["monthly_income"]] + [d for d in docs if d["declared_annual_income"] is None]
+    out = [issue("UNREADABLE", req, f"{d['file']}: income amount not read, compare it by hand") for d in unread]
+    earners = {}  # one amount per person, so slips for several months are not added together
+    for d in proofs:
+        if d["monthly_income"]:
+            who = norm_name(d["name"] or "")
+            earners[who] = max(earners.get(who, 0), d["monthly_income"])
+    if not earners:
+        return out
+    # ponytail: 5% is the plan's figure. Ask the operator how offices treat small gaps.
+    yearly = 12 * sum(earners.values())
+    for d in docs:
+        declared = d["declared_annual_income"]
+        if declared is None:
+            continue
+        too_high = declared > yearly * 1.05 and not unread  # an unread proof may explain a higher figure
+        if declared < yearly * 0.95 or too_high:
+            out.append(issue("SELF_DECLARATION_INCOMPLETE", req,
+                             f"{d['file']}: declares {rupees(declared)} a year, salary slips show {rupees(yearly)} a year"))
+    return out
 
 
 def dob_matches_applicant(req, docs, ctx):
     want = ctx["form"]["dob"]
+    prints_dob = ("aadhaar", "pan", "passport", "driving_licence", "birth_certificate")
     return [issue("DOB_MISMATCH", req, f"{d['file']}: date of birth {d['dob']} does not match form {want}")
-            for d in docs if d["dob"] and d["dob"] != want]
+            if d["dob"] else issue("UNREADABLE", req, f"{d['file']}: date of birth not readable")
+            for d in docs if d["dob"] != want and (d["dob"] or d["doc_type"] in prints_dob)]
+
+
+# Bills, receipts, slips, certificates and lifetime IDs have no validity period, so a date the model reads as
+# "valid until" on them (a bill's payment due date, say) is never an expiry.
+NO_EXPIRY = {"aadhaar", "pan", "voter_id", "electricity_bill", "water_bill", "gas_bill", "telephone_bill",
+             "bank_passbook", "house_tax_receipt", "rent_receipt", "salary_slip", "school_fee_receipt",
+             "school_certificate", "birth_certificate", "self_declaration"}
 
 
 def not_expired(req, docs, ctx):
     return [issue("EXPIRED", req, f"{d['file']}: valid until {d['valid_until']}")
-            for d in docs if d["valid_until"] and d["valid_until"] < ctx["as_of"]]
+            for d in docs if d["doc_type"] not in NO_EXPIRY and d["valid_until"] and d["valid_until"] < ctx["as_of"]]
 
 
 def attested(req, docs, ctx):
     need = ctx["settings"]["attestation"]
     accepted = {"self": ["self", "gazetted"], "gazetted": ["gazetted"]}[need]
     # The self-declaration is an original, not a copy, so it is not attested.
-    return [issue("ATTESTATION_MISSING", req, f"{d['file']}: attestation is '{d['attestation'] or 'none'}', office needs {need}")
+    wanted = {"self": "self-attested", "gazetted": "attested by a Gazetted Officer"}[need]
+    return [issue("UNREADABLE", req, f"{d['file']}: could not read in the photo that it is {wanted}, look at the paper") if d.get("photo")
+            else issue("ATTESTATION_MISSING", req, f"{d['file']}: not {wanted}")
             for d in docs if d["doc_type"] != "self_declaration" and d["attestation"] not in accepted]
 
 
 CHECKS = {f.__name__: f for f in [
-    name_matches_applicant, pin_in_delhi, rent_agreement_registered, spans_3_years, not_education_only,
-    signed, income_matches_salary_slips, dob_matches_applicant, not_expired, attested,
+    name_matches_applicant, income_is_of_family, pin_in_delhi, form_address_proved, addresses_match_form,
+    rent_agreement_registered, spans_3_years, not_education_only, signed, income_matches_salary_slips, dob_matches_applicant, not_expired, attested,
 ]}
 
 
@@ -134,18 +210,34 @@ def verdict(issues):
     return "READY"
 
 
-def check_bundle(service, form, as_of, docs, settings):
-    """form: what the operator typed ({"name", "dob"}). docs: extracted fields. Returns verdict and issues."""
+def describe(d):
+    """One line of evidence for a document that passed, such as 'aadhaar.txt: Pooja Kumari, PIN 110085'."""
+    facts = [d["name"], d["pin_code"] and f"PIN {d['pin_code']}", d["monthly_income"] and f"{rupees(d['monthly_income'])} a month",
+             d["declared_annual_income"] and f"{rupees(d['declared_annual_income'])} a year"]
+    return f"{d['file']}: {', '.join(f for f in facts if f) or d['doc_type'].replace('_', ' ')}"
+
+
+def check_bundle(service, form, as_of, docs, settings, unread=()):
+    """form: what the operator typed ({"name", "dob", "pin", "permanent_pin"}; the income certificate needs the PINs).
+    docs: extracted fields, with "photo": True for photos. unread: one message per document that could not be read.
+    Returns the verdict, the issues, and the requirements that passed with their evidence."""
     card = load_card(service)
-    ctx = {"form": form, "as_of": as_of, "settings": settings, "all_docs": docs}
-    issues = []
+    form_pins = {"present_address_proof": form.get("pin"),
+                 "permanent_address_proof": form.get("permanent_pin") or form.get("pin")}
+    ctx = {"form": form, "form_pins": form_pins, "as_of": as_of, "settings": settings, "all_docs": docs}
+    issues = [issue("UNREADABLE", "all_documents", message) for message in unread]
+    passed = []
     for req in card["requirements"]:
         matching = [d for d in docs if d["doc_type"] in req["any_of"]]
         if not matching:
-            issues.append(issue("DOC_MISSING", req["id"], f"needs one of: {', '.join(req['any_of'])}"))
+            issues.append(issue("DOC_MISSING", req["id"], f"needs one of: {', '.join(req['any_of']).replace('_', ' ')}"))
             continue
-        for name in req.get("checks", []):
-            issues += CHECKS[name](req["id"], matching, ctx)
-    for name in card["checks_all_documents"]:
-        issues += CHECKS[name]("all_documents", docs, ctx)
-    return {"verdict": verdict(issues), "issues": issues}
+        found = [i for name in req.get("checks", []) for i in CHECKS[name](req["id"], matching, ctx)]
+        issues += found
+        if not found:
+            passed.append({"requirement": req["id"], "message": "; ".join(map(describe, matching))})
+    found = [i for name in card["checks_all_documents"] for i in CHECKS[name]("all_documents", docs, ctx)]
+    issues += found
+    if not found and not unread:
+        passed.append({"requirement": "all_documents", "message": f"dates of birth, expiry dates and attestation checked on {len(docs)} documents"})
+    return {"verdict": verdict(issues), "issues": issues, "passed": passed}

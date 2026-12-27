@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Naveen Pillai",
+    "dob": "1990-07-07",
+    "pin": "110070"
+  }
+}

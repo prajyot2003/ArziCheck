@@ -1,0 +1,13 @@
+[SPECIMEN - NOT A REAL DOCUMENT]
+SPECIMEN ANALYTICS LLP
+Payslip: November 2026
+Name: Sneha Kulkarni      Designation: Data Entry Operator
+UAN: XXXXXXXX9926
+                           Month    Year to date
+Basic                     18,300        1,46,400
+HRA                        9,150          73,200
+Conveyance                 3,050          24,400
+Total Earnings (A)        30,500        2,44,000
+Total Deductions (B)       2,196          17,568
+Net Salary (A-B)          28,304        2,26,432
+Self attested - sd/- Sneha Kulkarni

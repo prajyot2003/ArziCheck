@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Imran Qureshi",
+    "dob": "2008-02-25",
+    "pin": "110053"
+  }
+}

@@ -2,6 +2,8 @@
 import re
 from pathlib import Path
 
+from agent.photo import UnreadablePhoto, read_photo
+
 DATA = Path(__file__).resolve().parent.parent / "data"
 
 PATTERNS = {
@@ -11,9 +13,18 @@ PATTERNS = {
 }
 
 
+def text_of(f):
+    if f.suffix != ".jpg":
+        return f.read_text(encoding="utf-8")
+    try:
+        return read_photo(f.read_bytes())
+    except UnreadablePhoto:
+        return ""
+
+
 def test_no_personal_numbers_in_data():
     for f in DATA.rglob("*"):
         if f.is_file():
-            text = f.read_text(encoding="utf-8")
+            text = text_of(f)
             for what, pattern in PATTERNS.items():
                 assert not re.search(pattern, text), f"{what} in {f.relative_to(DATA)}"
