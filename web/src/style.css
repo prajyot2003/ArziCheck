@@ -89,8 +89,7 @@ progress::-moz-progress-bar { background: var(--ink); border-radius: 4px; }
 header {
   position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px;
   min-height: 64px; padding: 8px 24px; background: var(--paper); border-bottom: 1px solid var(--line); font-size: 15px;
-  view-transition-name: bar;
-}
+} /* no view-transition-name here: after a page change, WebKit (Safari's engine) would stop drawing the bar */
 .brand { display: flex; align-items: baseline; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
 .brand .wordmark { height: 1.15em; margin-bottom: -0.2em; }
 .notice { color: var(--soft); }
@@ -277,7 +276,8 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 11px 16px 11px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--soft); font-weight: 400; }
 .scroll { overflow-x: auto; }
-.rows tr { position: relative; transition: background-color 0.12s; }
+/* Safari ignores "relative" on a row (bugs.webkit.org/240961), and then the last row's link covers the whole page. "translate" keeps each link in its row. */
+.rows tr { position: relative; translate: 0 0; transition: background-color 0.12s; }
 .rows tbody tr:hover, .rows tbody tr:focus-within { background: #eceee6; }
 .goto { font-size: 17px; font-weight: 600; text-decoration: none; }
 .goto::after { content: ""; position: absolute; inset: 0; }

@@ -164,3 +164,15 @@ test("each visitor gets 30 checks an hour", async () => {
   for (let n = 0; n < 31; n++) statuses.push((await go("POST", "/api/applications/ses_1/check", from)).status);
   assert.deepEqual(statuses.slice(-2), [200, 429]);
 });
+
+test("a request that can't be read gets a plain answer, not a page about the code", async () => {
+  const go = browser();
+  await google(go, { email: "op@example.com" });
+  asked = [];
+  for (const [body, status] of [["{bad", 400], [JSON.stringify({ note: "a".repeat(20_000) }), 413]]) {
+    const res = await go("POST", "/api/applications", { body, headers: { "content-type": "application/json" } });
+    assert.equal(res.status, status);
+    assert.equal((await res.json()).error.code, "VALIDATION_ERROR");
+  }
+  assert.deepEqual(asked, []);
+});
