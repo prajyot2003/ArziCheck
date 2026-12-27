@@ -87,7 +87,7 @@ export default function Desk({ demo, busy, rows, open }: Props) {
           {(Object.keys(COLUMNS) as Column[]).filter((c) => !column || c === column).map((c) => {
             const cards = found.filter((r) => r.stage.column === c);
             return (
-              <section key={c} className={c}>
+              <section key={c} className={`to-${c}`}>
                 <h2>{COLUMNS[c]} <span className="quiet">{cards.length}</span></h2>
                 {cards.map((r) => (
                   <article key={r.sessionId}>
