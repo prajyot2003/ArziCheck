@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { api, label, when, type Approval, type CheckResult, type Session, type Status } from "./api";
 
-type Props = { session: Session; busy: boolean; run: (request: Promise<Session>) => Promise<void> };
+type Props = { session: Session; demo: boolean; busy: boolean; run: (request: Promise<Session>) => Promise<void> };
 
 const VERDICTS = {
   READY: ["Ready to file", "Every requirement is met."],
@@ -11,7 +11,7 @@ const VERDICTS = {
 };
 const STATUS: Record<Status, string> = { ok: "OK", issue: "Fix", missing: "Missing", unsure: "Unsure" };
 
-export default function Application({ session: s, busy, run }: Props) {
+export default function Application({ session: s, demo, busy, run }: Props) {
   const path = `/applications/${s.sessionId}`;
   const [uploading, setUploading] = useState(false);
   const checking = s.state === "CHECKING";
@@ -64,10 +64,10 @@ export default function Application({ session: s, busy, run }: Props) {
         </ul>
         {!locked && (
           <>
-            <label className="upload">
+            {!demo && <label className="upload">
               <b>Add documents</b> Photos (JPG, PNG) or text specimens (.txt). A file with the same name replaces the earlier copy.
               <input type="file" multiple accept=".jpg,.jpeg,.png,.txt" disabled={busy} onChange={upload} />
-            </label>
+            </label>}
             {s.state !== "AWAITING_APPROVAL" && s.documents.length > 0 && (
               <button disabled={busy} onClick={() => run(api("POST", `${path}/check`))}>
                 {s.state === "FAILED" ? "Try again" : s.result ? "Check again" : "Check documents"}
@@ -76,7 +76,7 @@ export default function Application({ session: s, busy, run }: Props) {
           </>
         )}
         <div aria-live="polite">
-          {uploading && <p className="progress">Reading the text on this computer. Photos are not saved or sent anywhere.</p>}
+          {uploading && <p className="progress">Reading the text in the photos. The photos are not saved, and only the text goes to the AI model, with long numbers hidden.</p>}
           {checking && s.progress && (
             <label className="progress">
               {s.progress.done < s.progress.total ? `Reading document ${s.progress.done + 1} of ${s.progress.total}` : "Checking the rules"}

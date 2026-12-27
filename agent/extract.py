@@ -1,4 +1,5 @@
 """Reads one document's text into typed fields with one LLM call, constrained to a JSON schema."""
+import hashlib
 import json
 import os
 import re
@@ -10,7 +11,7 @@ from itertools import groupby
 from pathlib import Path
 from typing import Literal
 
-from openai import OpenAI
+from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, Field, ValidationError
 
 DocType = Literal[
@@ -74,7 +75,8 @@ def drop_unprinted(fields, text):
     hindi = re.search(r"[\u0900-\u097f]", text)  # a Hindi name is spelled out in English by the model, so it can't be looked up
     for key in ("name", "guardian_name"):
         value = getattr(fields, key)
-        if value and not hindi and re.sub(r"[^a-z]", "", value.lower()) not in letters:
+        # Word by word, because a passport prints the surname and the given name on separate lines.
+        if value and not hindi and not all(word in letters for word in re.findall("[a-z]+", value.lower())):
             setattr(fields, key, None)
     for key in ("pin_code", "monthly_income", "declared_annual_income"):
         if str(getattr(fields, key)) not in digits:
@@ -102,34 +104,64 @@ def client():
     return OpenAI(base_url=os.environ["LLM_BASE_URL"], api_key=os.environ["LLM_API_KEY"], timeout=60, max_retries=2)
 
 
-def log_call(model, ms, usage):
-    # Logs size and speed only, never document text, so no personal data reaches the log.
+# US dollars per million tokens: input, cached input, output. A model that isn't listed gets no cost, never a guess.
+# From https://console.groq.com/docs/model/openai/gpt-oss-120b on 27 December 2026.
+PRICES = {"openai/gpt-oss-120b": (0.33, 0.17, 0.71)}
+
+
+def describe_call(model, start, resp=None, error=None):
+    """What gets logged about one call: size, speed and cost. Never the document text or the reply."""
+    usage = resp and resp.usage
+    sent, got = (usage.prompt_tokens, usage.completion_tokens) if usage else (None, None)
+    cached = (usage.prompt_tokens_details and usage.prompt_tokens_details.cached_tokens or 0) if usage else None
+    cost = None
+    if usage and model in PRICES:
+        price_in, price_cached, price_out = PRICES[model]
+        cost = ((sent - cached) * price_in + cached * price_cached + got * price_out) / 1_000_000
+    return {"purpose": "read_document", "model": model, "ms": round((time.perf_counter() - start) * 1000),
+            "input_tokens": sent, "cached_tokens": cached, "output_tokens": got, "cost_usd": cost,
+            "finish_reason": resp and getattr(resp.choices[0], "finish_reason", None),  # a reply replayed by evals/run.py has neither
+            "provider_id": getattr(resp, "id", None), "error": error}
+
+
+def log_to_file(call):
+    """Where calls go when the checker runs from the command line. The app saves them in its database instead."""
     Path("logs").mkdir(exist_ok=True)
     with open("logs/llm_calls.jsonl", "a") as f:
-        f.write(json.dumps({"model": model, "ms": ms, "input_tokens": usage.prompt_tokens if usage else None,
-                            "output_tokens": usage.completion_tokens if usage else None}) + "\n")
+        f.write(json.dumps(call) + "\n")
 
 
-def extract_fields(text):
+def reading_key(text):
+    """The same model, instructions and text give the same key, so a saved answer is never used after any of them changes."""
+    parts = [os.environ["LLM_MODEL"], SYSTEM_PROMPT, json.dumps(DocFields.model_json_schema()), mask_aadhaar(text)]
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
+def extract_fields(text, log_call=log_to_file):
     text = mask_aadhaar(text)  # every model call goes through here, so no full number leaves this machine
     model = os.environ["LLM_MODEL"]
     schema = {"type": "json_schema", "json_schema": {"name": "document_fields", "schema": DocFields.model_json_schema()}}
     for attempt in range(2):  # one retry if the reply does not fit the schema
         start = time.perf_counter()
-        resp = client().chat.completions.create(
-            model=model,
-            messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}],
-            response_format=schema,
-            temperature=0,
-        )
-        log_call(model, round((time.perf_counter() - start) * 1000), resp.usage)
-        reply = resp.choices[0].message.content.strip().removeprefix("```json").removesuffix("```")
+        try:
+            resp = client().chat.completions.create(
+                model=model,
+                messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}],
+                response_format=schema,
+                temperature=0,
+            )
+        except OpenAIError as e:
+            log_call(describe_call(model, start, error=type(e).__name__))
+            raise
+        reply = (resp.choices[0].message.content or "").strip().removeprefix("```json").removesuffix("```")
         try:
             fields = DocFields.model_validate_json(reply)
         except ValidationError:
+            log_call(describe_call(model, start, resp, error="INVALID_REPLY"))
             if attempt == 1:
                 raise
             continue
+        log_call(describe_call(model, start, resp))
         # Text inside a document can talk the model into "signed"; a blank signature line overrides it.
         if fields.signed and blank_signature_line(text):
             fields.signed = False

@@ -1,9 +1,10 @@
 import { useEffect, useState, type SubmitEvent } from "react";
 import { api, label, when, type RegisterRow, type Session } from "./api";
+import Samples from "./Samples";
 
-type Props = { busy: boolean; run: (request: Promise<Session>) => void };
+type Props = { demo: boolean; busy: boolean; run: (request: Promise<Session>) => void };
 
-export default function Start({ busy, run }: Props) {
+export default function Start({ demo, busy, run }: Props) {
   const [register, setRegister] = useState<RegisterRow[]>([]);
   const [twoAddresses, setTwoAddresses] = useState(false);
 
@@ -15,7 +16,10 @@ export default function Start({ busy, run }: Props) {
     event.preventDefault();
     const f = Object.fromEntries(new FormData(event.currentTarget));
     const applicant = { name: f.name, dob: f.dob, pin: f.pin, permanentPin: f.permanentPin ?? null };
-    const created = api<Session>("POST", "/applications", { serviceHint: f.service, applicant });
+    open(api("POST", "/applications", { serviceHint: f.service, applicant }));
+  }
+
+  function open(created: Promise<Session>) {
     run(created.then((s) => {
       window.location.hash = s.sessionId; // opens it
       return s;
@@ -27,7 +31,8 @@ export default function Start({ busy, run }: Props) {
   return (
     <>
       <h1>Check an application before you file it</h1>
-      <form className="sheet" onSubmit={start}>
+      <Samples busy={busy} open={open} />
+      {!demo && <form className="sheet" onSubmit={start}>
         <fieldset>
           <legend>Certificate</legend>
           <label className="choice">
@@ -52,7 +57,7 @@ export default function Start({ busy, run }: Props) {
           {twoAddresses && <label>PIN code of permanent address <input name="permanentPin" {...pinInput} /></label>}
         </fieldset>
         <button disabled={busy}>Start application</button>
-      </form>
+      </form>}
 
       <h2>Ready to file</h2>
       {register.length === 0 ? (

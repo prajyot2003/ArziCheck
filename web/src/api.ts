@@ -36,6 +36,22 @@ export type Session = {
   error: ApiError | null;
 };
 
+/** Who is signed in, and which ways to sign in this server offers. */
+export type Me = {
+  user: { id: string; name: string; role: "demo" | "operator" | "admin" } | null;
+  signIn: { google: boolean; local: boolean };
+};
+
+export type Sample = { id: string; title: string; about: string };
+
+export type Usage = {
+  calls: number; checks: number; errors: Record<string, number>;
+  callMs: { p50: number | null; p95: number | null };
+  checkMs: { p50: number | null; p95: number | null };
+  totalCostUsd: number; costPerCheckUsd: number | null;
+  recent: { at: string; model: string; ms: number; input_tokens: number | null; output_tokens: number | null; cost_usd: number | null; error: string | null }[];
+};
+
 export type RegisterRow = { sessionId: string; applicant: string; service: string; verdict: Verdict; note: string | null; approvedAt: string };
 
 /** Calls the server. Throws an ApiError when it refuses or can't be reached. */

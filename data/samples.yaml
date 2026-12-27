@@ -1,0 +1,27 @@
+# Specimen applications that anyone can open from the start page. All names are fictional.
+# "form" is the applicant's details as typed on the form; "photos" are the documents.
+- id: in-order
+  title: Everything in order
+  about: The salary slip is in the father's name, which the Aadhaar confirms.
+  form: bundles/b019/form.json
+  photos: [photos/b019/*.jpg]
+- id: wrong-address
+  title: Address doesn't match
+  about: One address proof shows a different PIN code from the form.
+  form: bundles/b015/form.json
+  photos: [photos/b015/*.jpg]
+- id: income-mismatch
+  title: Declared income too low
+  about: The declaration says less than the salary slip shows.
+  form: bundles/b004/form.json
+  photos: [photos/b004/*.jpg]
+- id: outside-delhi
+  title: Lives outside Delhi
+  about: Works in Delhi but lives in Noida.
+  form: bundles/b003/form.json
+  photos: [photos/b003/*.jpg]
+- id: blurred
+  title: Aadhaar photo is blurred
+  about: One photo can't be read, so nothing is guessed from it.
+  form: bundles/b019/form.json
+  photos: [photos/blurred/aadhaar.jpg, photos/b019/electricity_bill.jpg, photos/b019/salary_slip.jpg, photos/b019/self_declaration.jpg]
