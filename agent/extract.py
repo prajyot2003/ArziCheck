@@ -109,7 +109,7 @@ def client():
 PRICES = {"openai/gpt-oss-120b": (0.33, 0.17, 0.71)}
 
 
-def describe_call(model, start, resp=None, error=None):
+def describe_call(model, start, resp=None, error=None, purpose="read_document"):
     """What gets logged about one call: size, speed and cost. Never the document text or the reply."""
     usage = resp and resp.usage
     sent, got = (usage.prompt_tokens, usage.completion_tokens) if usage else (None, None)
@@ -118,7 +118,7 @@ def describe_call(model, start, resp=None, error=None):
     if usage and model in PRICES:
         price_in, price_cached, price_out = PRICES[model]
         cost = ((sent - cached) * price_in + cached * price_cached + got * price_out) / 1_000_000
-    return {"purpose": "read_document", "model": model, "ms": round((time.perf_counter() - start) * 1000),
+    return {"purpose": purpose, "model": model, "ms": round((time.perf_counter() - start) * 1000),
             "input_tokens": sent, "cached_tokens": cached, "output_tokens": got, "cost_usd": cost,
             "finish_reason": resp and getattr(resp.choices[0], "finish_reason", None),  # a reply replayed by evals/run.py has neither
             "provider_id": getattr(resp, "id", None), "error": error}

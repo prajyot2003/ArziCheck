@@ -6,13 +6,15 @@ import { after, before, beforeEach, test } from "node:test";
 
 let base, agent, gateway;
 let asked = []; // what reached the agent
+let sent; // the last body that reached the agent
 let googleSays; // the claims in the next Google token
 const realFetch = globalThis.fetch;
 
 before(async () => {
   agent = createServer((req, res) => {
     asked.push(`${req.headers["x-user"]} ${req.method} ${req.url}`);
-    res.setHeader("content-type", "application/json").end("{}");
+    req.setEncoding("utf8").on("data", (chunk) => { sent = chunk; });
+    req.on("end", () => res.setHeader("content-type", "application/json").end("{}"));
   });
   agent.listen(0, "127.0.0.1");
   await once(agent, "listening");
@@ -58,7 +60,7 @@ const me = async (go) => (await (await go("GET", "/api/auth/me")).json()).user;
 
 test("without signing in, nothing reaches the agent", async () => {
   const go = browser();
-  for (const [method, path] of [["GET", "/api/register"], ["GET", "/api/applications/ses_1"], ["POST", "/api/samples/in-order"], ["GET", "/api/usage"]]) {
+  for (const [method, path] of [["GET", "/api/sheet"], ["GET", "/api/applications/ses_1"], ["POST", "/api/applications/ses_1/messages"], ["POST", "/api/samples/in-order"], ["GET", "/api/usage"]]) {
     assert.equal((await go(method, path)).status, 401, path);
   }
   assert.equal((await go("POST", "/api/auth/local")).status, 401); // only on a person's own computer
@@ -70,7 +72,7 @@ test("the demo opens specimens, and can't add documents or see usage", async () 
   await one("POST", "/api/auth/demo");
   await two("POST", "/api/auth/demo");
   assert.equal((await one("POST", "/api/samples/in-order")).status, 200);
-  assert.equal((await two("GET", "/api/register")).status, 200);
+  assert.equal((await two("GET", "/api/applications")).status, 200);
   const [first, second] = asked.map((line) => line.split(" ")[0]);
   assert.match(first, /^demo-/);
   assert.notEqual(first, second); // each visitor has a workspace of their own
@@ -78,6 +80,8 @@ test("the demo opens specimens, and can't add documents or see usage", async () 
   assert.equal((await one("POST", "/api/applications")).status, 403);
   assert.equal((await one("POST", "/api/applications/ses_1/documents", { body: "x" })).status, 403);
   assert.equal((await one("GET", "/api/usage")).status, 403);
+  for (const method of ["GET", "DELETE"]) assert.equal((await one(method, "/api/sheet")).status, 403);
+  assert.equal((await one("GET", "/api/auth/sheet")).headers.get("location"), "/"); // and not to Google
   assert.deepEqual(asked, []);
   await one("POST", "/api/auth/logout");
   assert.equal(await me(one), null);
@@ -112,6 +116,44 @@ test("a Google reply this browser didn't ask for is refused", async () => {
   assert.equal((await go("GET", "/api/auth/google/callback?code=c&state=wrong")).headers.get("location"), "/?signin=failed");
   assert.equal((await browser()("GET", "/api/auth/google/callback?code=c")).headers.get("location"), "/?signin=failed");
   assert.equal(await me(go), null);
+});
+
+test("an operator connects a sheet and stays signed in", async () => {
+  const go = browser();
+  await google(go, { email: "op@example.com" });
+  asked = [];
+  const ask = new URL((await go("GET", "/api/auth/sheet")).headers.get("location")).searchParams;
+  assert.equal(ask.get("scope"), "https://www.googleapis.com/auth/drive.file"); // only files the app makes
+  assert.deepEqual([ask.get("access_type"), ask.get("prompt"), ask.get("login_hint")], ["offline", "consent", "op@example.com"]);
+
+  const back = async (query) => (await go("GET", `/api/auth/google/callback?${query}`)).headers.get("location");
+  assert.equal(await back("code=c&state=wrong"), "/?sheet=failed");
+  assert.equal(await back(`code=c&state=${ask.get("state")}`), "/?sheet=failed"); // a wrong try uses up the state
+  assert.deepEqual(asked, []);
+
+  const state = async () => new URL((await go("GET", "/api/auth/sheet")).headers.get("location")).searchParams.get("state");
+  assert.equal(await back(`error=access_denied&state=${await state()}`), "/?sheet=failed");
+  assert.equal(await back(`code=c&state=${await state()}`), "/?sheet=connected");
+  assert.deepEqual(asked, ["op@example.com POST /v1/sheet"]);
+  assert.deepEqual(JSON.parse(sent), { code: "c", redirectUri: `https://${new URL(base).host}/api/auth/google/callback` });
+  assert.equal((await me(go)).id, "op@example.com");
+});
+
+test("questions reach the agent, and the demo has 10 a day for everyone together", async () => {
+  const operator = browser(), json = { "content-type": "application/json" };
+  await google(operator, { email: "op@example.com" });
+  const ask = (go, from) => go("POST", "/api/applications/ses_1/messages", { body: '{"text":"sab theek hai?"}', headers: { ...json, "x-forwarded-for": from } });
+  assert.equal((await ask(operator, "203.0.113.1")).status, 200);
+  assert.deepEqual(JSON.parse(sent), { sessionId: "ses_1", input: { type: "message", text: "sab theek hai?" } });
+
+  const statuses = [];
+  for (let n = 0; n < 11; n++) {
+    const visitor = browser();
+    await visitor("POST", "/api/auth/demo");
+    statuses.push((await ask(visitor, `203.0.113.${n + 10}`)).status);
+  }
+  assert.deepEqual(statuses.slice(-2), [200, 429]);
+  assert.equal((await ask(operator, "203.0.113.1")).status, 200); // operators are not held back by the demo
 });
 
 test("each visitor gets 30 checks an hour", async () => {

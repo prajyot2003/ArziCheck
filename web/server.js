@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
+import { askAgent } from "./agent.js";
 import { auth, cookies, userOf } from "./auth.js";
 
-const { SERVICE_TOKEN, LOCAL_LOGIN, AGENT_URL = "http://127.0.0.1:8000", PORT = "3000" } = process.env;
-if (!SERVICE_TOKEN) throw new Error("SERVICE_TOKEN is not set. Start the app with ./run.sh");
+const { LOCAL_LOGIN, PORT = "3000" } = process.env;
 
 const MAX_UPLOAD = 32_000_000; // bytes in one request, which is also the most Cloud Run lets through. The agent checks each file
 
@@ -15,21 +15,11 @@ const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1); // the host's https proxy says who the visitor is and that they came over https
 
-async function toAgent(req, res, method, path, body, contentType = "application/json") {
+async function toAgent(req, res, method, path, body, contentType) {
   const requestId = `req_${randomUUID()}`;
   const start = performance.now();
   try {
-    const reply = await fetch(AGENT_URL + path, {
-      method,
-      body,
-      duplex: "half", // lets an upload stream through without being held here
-      headers: {
-        authorization: `Bearer ${SERVICE_TOKEN}`,
-        "x-request-id": requestId,
-        "x-user": req.user?.id ?? "nobody",
-        ...(body && { "content-type": contentType }),
-      },
-    });
+    const reply = await askAgent(method, path, { user: req.user?.id, requestId, body, contentType });
     res.status(reply.status).type("json").send(await reply.text());
   } catch (e) {
     console.error(requestId, e.message);
@@ -47,12 +37,17 @@ const turn = (req, res, input) =>
   toAgent(req, res, "POST", "/v1/turn", JSON.stringify({ sessionId: req.params.sessionId, input }));
 
 const json = express.json({ limit: "10kb" });
-const limit = (minutes, max) => rateLimit({
+const limit = (minutes, max, message = "Too many requests. Wait a few minutes, then try again.", more = {}) => rateLimit({
   windowMs: minutes * 60_000,
   limit: max,
-  handler: (req, res) => sendError(res, 429, "TOO_MANY_REQUESTS", "Too many requests. Wait a few minutes, then try again."),
+  handler: (req, res) => sendError(res, 429, "TOO_MANY_REQUESTS", message),
+  ...more,
 });
 const slowWork = limit(60, 30); // checks and specimens read documents, so each visitor gets 30 an hour
+const questions = limit(60, 20);
+// A question takes 2 or 3 calls to the model and the free plan has 100 a day, so all demo visitors together get 10 questions.
+const demoQuestions = limit(24 * 60, 10, "The demo has used up its questions for today. Everything else on this page still works.",
+  { keyGenerator: () => "demo", skip: (req) => req.user.role !== "demo" });
 
 app.use((req, res, next) => {
   res.set({ "content-security-policy": "default-src 'self'; frame-ancestors 'none'", "x-content-type-options": "nosniff" });
@@ -82,20 +77,25 @@ app.get("/api/applications/:sessionId", (req, res) => toAgent(req, res, "GET", s
 app.post("/api/applications/:sessionId/check", slowWork, (req, res) => turn(req, res, { type: "check" }));
 app.post("/api/applications/:sessionId/approvals/:approvalId", json, (req, res) =>
   turn(req, res, { type: "approval", approvalId: req.params.approvalId, decision: req.body?.decision, note: req.body?.note ?? "" }));
+app.post("/api/applications/:sessionId/filed", json, (req, res) => turn(req, res, { type: "filed", filedOn: req.body?.filedOn }));
+app.post("/api/applications/:sessionId/messages", questions, demoQuestions, json, (req, res) =>
+  turn(req, res, { type: "message", text: req.body?.text }));
 app.post("/api/applications/:sessionId/documents", notInDemo, (req, res) => {
   if (!(Number(req.headers["content-length"]) <= MAX_UPLOAD)) return sendError(res, 413, "FILE_TOO_LARGE", "These files are too large.");
   return toAgent(req, res, "POST", `${session(req)}/documents`, req, req.headers["content-type"]);
 });
 app.delete("/api/applications/:sessionId/documents/:documentId", (req, res) =>
   toAgent(req, res, "DELETE", `${session(req)}/documents/${encodeURIComponent(req.params.documentId)}`));
-app.get("/api/register", (req, res) => toAgent(req, res, "GET", "/v1/register"));
+app.get("/api/sheet", notInDemo, (req, res) => toAgent(req, res, "GET", "/v1/sheet"));
+app.post("/api/sheet/sync", notInDemo, (req, res) => toAgent(req, res, "POST", "/v1/sheet/sync"));
+app.delete("/api/sheet", notInDemo, (req, res) => toAgent(req, res, "DELETE", "/v1/sheet"));
 app.get("/api/usage", adminOnly, (req, res) => toAgent(req, res, "GET", "/v1/usage"));
 app.use("/api", (req, res) => sendError(res, 404, "NOT_FOUND", "No such API path."));
 
 app.use(express.static(fileURLToPath(new URL("dist", import.meta.url))));
 
 // Open the door only once the agent is ready, so the first visitor doesn't meet an error.
-while (!(await fetch(`${AGENT_URL}/v1/health`, { headers: { authorization: `Bearer ${SERVICE_TOKEN}` } }).catch(() => null))?.ok) {
+while (!(await askAgent("GET", "/v1/health").catch(() => null))?.ok) {
   await new Promise((done) => setTimeout(done, 300));
 }
 export const server = app.listen(Number(PORT), LOCAL_LOGIN ? "127.0.0.1" : "0.0.0.0", () =>

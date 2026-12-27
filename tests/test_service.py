@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from openai import OpenAIError
 from pydantic import ValidationError
 
-from agent import extract, service
+from agent import extract, service, workflow
 from agent.extract import DocFields, drop_unprinted, mask_aadhaar
 from agent.logs import Redacted
 from agent.photo import read_photo
@@ -33,8 +33,8 @@ def api(monkeypatch, tmp_path):
     store = Store(os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path}/test.db")  # CI runs these on Postgres
     meta.drop_all(store.engine)
     meta.create_all(store.engine)
-    monkeypatch.setattr(service, "store", store)
-    monkeypatch.setattr(service, "extract_fields", lambda text, log_call: read_specimen(text))
+    monkeypatch.setattr(workflow, "store", store)
+    monkeypatch.setattr(workflow, "extract_fields", lambda text, log_call: read_specimen(text))
     monkeypatch.setattr(service, "read_photo", read_photo_once)
     with TestClient(service.app, headers=HEADERS) as client:
         yield client
@@ -75,14 +75,14 @@ def test_clean_application_is_approved_and_registered(api):
     assert (s["state"], s["result"]["verdict"]) == ("AWAITING_APPROVAL", "READY")
     assert {i["status"] for i in s["result"]["items"]} == {"ok"}
     assert "text" not in s["documents"][0] and "fields" not in s["documents"][0]
-    assert api.get("/v1/register").json() == []
+    assert s["entry"] is None
 
     approval = s["approvals"][0]["approvalId"]
     assert decide(api, sid, approval).json()["state"] == "RESULT_READY"
     assert decide(api, sid, approval).status_code == 200  # a double click changes nothing
     assert decide(api, sid, approval, "reject").status_code == 409
-    assert [r["applicant"] for r in api.get("/v1/register").json()] == ["Pooja Kumari"]
     [row] = api.get("/v1/sessions").json()
+    assert (row["entry"]["applicant"], row["entry"]["status"]) == ("Pooja Kumari", "ready_to_file")
     assert (row["sessionId"], row["verdict"], row["approval"], row["documents"]) == (sid, "READY", "approved", 4)
     assert upload(api, sid, BUNDLES / "b001" / "aadhaar.txt").status_code == 409  # approved documents are final
 
@@ -114,7 +114,7 @@ def test_rejecting_keeps_it_out_of_the_register(api):
     sid = start(api, "b001")
     approval = check(api, sid)["approvals"][0]["approvalId"]
     assert decide(api, sid, approval, "reject").status_code == 200
-    assert api.get("/v1/register").json() == []
+    assert api.get(f"/v1/sessions/{sid}").json()["entry"] is None
 
 
 def test_model_down_can_be_retried_without_reading_twice(api, monkeypatch):
@@ -127,7 +127,7 @@ def test_model_down_can_be_retried_without_reading_twice(api, monkeypatch):
             raise OpenAIError("quota")
         return read_specimen(text)
 
-    monkeypatch.setattr(service, "extract_fields", fails_on_third)
+    monkeypatch.setattr(workflow, "extract_fields", fails_on_third)
     s = check(api, sid)
     assert (s["state"], s["error"]["code"], s["error"]["retryable"], s["result"]) == ("FAILED", "MODEL_UNAVAILABLE", True, None)
     assert check(api, sid)["result"]["verdict"] == "READY"
@@ -140,7 +140,7 @@ def test_unreadable_document_never_gives_ready(api, monkeypatch):
             DocFields.model_validate({})
         return read_specimen(text)
 
-    monkeypatch.setattr(service, "extract_fields", garbled_bill)
+    monkeypatch.setattr(workflow, "extract_fields", garbled_bill)
     s = check(api, start(api, "b001"))
     assert (s["result"]["verdict"], s["approvals"]) == ("NEEDS_HUMAN", [])  # expenditure proof is missing too
     with pytest.raises(ValidationError):
@@ -149,7 +149,7 @@ def test_unreadable_document_never_gives_ready(api, monkeypatch):
 
 def test_restart_during_a_check_can_be_retried(api):
     sid = start(api, "b001")
-    with service.store.edit(sid, "operator") as s:
+    with workflow.store.edit(sid, "operator") as s:
         s["state"] = "CHECKING"
     assert upload(api, sid, BUNDLES / "b001" / "aadhaar.txt").status_code == 409
     with TestClient(service.app, headers=HEADERS) as restarted:
@@ -158,7 +158,7 @@ def test_restart_during_a_check_can_be_retried(api):
 
 def test_bad_requests_are_refused(api):
     sid = start(api, "b001")
-    assert api.get("/v1/register", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert api.get("/v1/sessions", headers={"Authorization": "Bearer wrong"}).status_code == 401
     assert api.get("/v1/sessions/ses_nope").json()["error"]["code"] == "SESSION_NOT_FOUND"
     assert send(api, sid, ("aadhaar.pdf", b"%PDF")).json()["error"]["code"] == "UNSUPPORTED_FILE"
     assert send(api, sid, ("a.txt", b"\xff\xd8")).json()["error"]["code"] == "UNSUPPORTED_FILE"
@@ -174,7 +174,7 @@ def test_aadhaar_number_is_never_stored(api):
     sid = start(api, "b001")
     s = send(api, sid, ("aadhaar.txt", "आधार 1234 5678 9012")).json()
     assert s["documents"][-1]["numberHidden"] is True
-    assert "1234 5678" not in json.dumps(service.store.get(sid, "operator"))
+    assert "1234 5678" not in json.dumps(workflow.store.get(sid, "operator"))
 
 
 def test_photos_are_read_and_a_blurred_one_is_never_guessed(api):
@@ -193,7 +193,7 @@ def test_aadhaar_photo_is_held_back_when_its_number_was_not_found(api, monkeypat
     sid = start(api, "b001")
     d = send(api, sid, ("front.jpg", b"")).json()["documents"][-1]
     assert d["status"] == "unreadable" and "masked Aadhaar" in d["problem"]
-    assert "12B4" not in json.dumps(service.store.get(sid, "operator"))
+    assert "12B4" not in json.dumps(workflow.store.get(sid, "operator"))
 
 
 def test_misread_aadhaar_numbers_are_hidden_too():
@@ -221,7 +221,7 @@ def test_nobody_can_open_another_users_application(api):
     assert upload(api, sid, BUNDLES / "b001" / "aadhaar.txt").status_code == 404
     assert decide(api, sid, approval, "reject").status_code == 404
     assert api.post("/v1/turn", json={"sessionId": sid, "input": {"type": "check"}}).status_code == 404
-    assert api.get("/v1/register").json() == [] and api.get("/v1/sessions").json() == []
+    assert api.get("/v1/sessions").json() == []
     del api.headers["X-User"]
     assert api.get(f"/v1/sessions/{sid}").status_code == 422
 
@@ -236,7 +236,7 @@ def test_samples_give_the_result_they_show(api, sample, verdict):
 
 def test_the_model_reads_a_specimen_only_once(api, monkeypatch):
     calls = []
-    monkeypatch.setattr(service, "extract_fields", lambda text, log_call: calls.append(text) or read_specimen(text))
+    monkeypatch.setattr(workflow, "extract_fields", lambda text, log_call: calls.append(text) or read_specimen(text))
     for _ in range(2):
         assert check(api, api.post("/v1/samples/in-order").json()["sessionId"])["result"]["verdict"] == "READY"
     assert len(calls) == 4
@@ -262,14 +262,14 @@ def model_that_replies(*replies):
 
 def test_every_model_call_is_logged_with_its_cost_and_nothing_personal(api, monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-120b")
-    monkeypatch.setattr(service, "extract_fields", extract.extract_fields)
+    monkeypatch.setattr(workflow, "extract_fields", extract.extract_fields)
     slip = read_specimen((BUNDLES / "b001" / "salary_slip.txt").read_text(encoding="utf-8")).model_dump_json()
     monkeypatch.setattr(extract, "client", model_that_replies("not json", slip, OpenAIError("Pooja Kumari")))
     sid = start(api, "b001", [BUNDLES / "b001" / "salary_slip.txt", BUNDLES / "b001" / "aadhaar.txt"])
     r = api.post("/v1/turn", json={"sessionId": sid, "input": {"type": "check"}}, headers={"X-Request-Id": "req_1"})
     assert r.status_code == 202
 
-    calls = service.store.calls()[::-1]
+    calls = workflow.store.calls()[::-1]
     assert [c["error"] for c in calls] == ["INVALID_REPLY", None, "OpenAIError"]
     assert {c["request_id"] for c in calls} == {"req_1"} and {c["session_id"] for c in calls} == {sid}
     # 600 new input tokens at $0.33, 400 cached at $0.17 and 100 output at $0.71 per million

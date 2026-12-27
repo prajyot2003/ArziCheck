@@ -13,7 +13,7 @@ ACCOUNT="serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" # the ide
 URL="https://arzicheck-$NUMBER.$REGION.run.app"
 
 echo "Turning on the Google services the app needs..."
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com sheets.googleapis.com
 for role in run.builder secretmanager.secretAccessor; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member="$ACCOUNT" --role="roles/$role" --condition=None >/dev/null
 done

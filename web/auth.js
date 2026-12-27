@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import cookieSession from "cookie-session";
 import { Router } from "express";
+import { askAgent } from "./agent.js";
 
 const HOURS_SIGNED_IN = 12;
 const { SESSION_SECRET, LOCAL_LOGIN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OPERATOR_EMAILS = "", ADMIN_EMAILS = "" } = process.env;
@@ -59,17 +60,47 @@ auth.post("/logout", (req, res) => {
 if (signInOptions.google) {
   const callback = (req) => `${req.protocol}://${req.get("host")}/api/auth/google/callback`;
 
+  const toGoogle = (req, res, state, options) => res.redirect("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID, redirect_uri: callback(req), response_type: "code", state, ...options,
+  }));
+
   // Step 1: send the operator to Google with a random state, which has to come back unchanged.
   auth.get("/google", (req, res) => {
     const state = randomUUID();
     req.session = { state };
-    res.redirect("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
-      client_id: GOOGLE_CLIENT_ID, redirect_uri: callback(req), response_type: "code", scope: "openid email", state, prompt: "select_account",
-    }));
+    toGoogle(req, res, state, { scope: "openid email", prompt: "select_account" });
   });
+
+  // The same trip for someone already signed in, to let ArziCheck make and fill one Google Sheet.
+  // "offline" and "consent" make Google give a lasting permission, so rows can be written later without asking again.
+  auth.get("/sheet", (req, res) => {
+    const user = userOf(req);
+    if (!user || user.role === "demo") return res.redirect("/");
+    req.session.sheetState = randomUUID();
+    toGoogle(req, res, req.session.sheetState, {
+      scope: "https://www.googleapis.com/auth/drive.file", access_type: "offline", prompt: "consent",
+      ...(user.id.includes("@") && { login_hint: user.id }),
+    });
+  });
+
+  async function connectSheet(req, res) {
+    const expected = req.session.sheetState;
+    req.session.sheetState = undefined;
+    try {
+      if (!expected || req.query.state !== expected || !req.query.code) throw new Error("no permission given");
+      const body = JSON.stringify({ code: String(req.query.code), redirectUri: callback(req) });
+      const reply = await askAgent("POST", "/v1/sheet", { user: userOf(req).id, body });
+      if (!reply.ok) throw new Error(`the agent answered ${reply.status}`);
+      res.redirect("/?sheet=connected");
+    } catch (e) {
+      console.error("connecting a sheet failed:", e.message);
+      res.redirect("/?sheet=failed");
+    }
+  }
 
   // Step 2: Google sends them back with a one-time code. Trade it for their email address, then look that up in the list.
   auth.get("/google/callback", async (req, res) => {
+    if (userOf(req)) return connectSheet(req, res); // only someone signed in can have asked for a sheet
     const expected = req.session?.state;
     req.session = null;
     if (!expected || req.query.state !== expected || !req.query.code) return res.redirect("/?signin=failed");

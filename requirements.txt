@@ -9,6 +9,7 @@ rapidocr==3.10.1
 onnxruntime==1.32.0
 pillow==13.0.0
 sqlalchemy==2.1.10
+cryptography==51.0.1
 psycopg[binary]==3.3.11
 pytest==9.2.0
 httpx==0.29.0

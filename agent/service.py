@@ -1,109 +1,46 @@
 """The agent's private API. Only the web server calls it, and it says which signed-in user is asking.
 
-It owns the sessions: create one, add documents, run a check in the background, record the operator's approval.
-The model only reads documents (agent/extract.py). The verdict comes from plain code (agent/rules.py).
+What happens to an application is in agent/workflow.py, and the assistant is in agent/loop.py.
 """
 import hmac
 import json
-import logging
 import os
 import re
 import statistics
+from collections import Counter
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date
 from functools import cache
 from math import ceil
 from pathlib import Path
 from typing import Annotated, Literal
-from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 import yaml
-from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from openai import OpenAIError
-from pydantic import BaseModel, Field, PastDate, ValidationError
+from pydantic import BaseModel, Field, PastDate
 
-from agent.check import SETTINGS
-from agent.extract import extract_fields, mask_aadhaar, reading_key
+from agent import loop, sheets, workflow
+from agent.extract import mask_aadhaar
 from agent.logs import redact_server_logs
 from agent.photo import UnreadablePhoto, is_unmasked_aadhaar, read_photo
-from agent.rules import check_bundle, load_card
-from agent.store import Store
+from agent.rules import load_card
+from agent.store import tool_calls
+from agent.workflow import ApiError, found, new_id, now
 
-load_dotenv()
-log = logging.getLogger("uvicorn.error")
-store = Store(os.environ.get("DATABASE_URL") or "sqlite:///var/app.db")
 DATA = Path(__file__).resolve().parent.parent / "data"
 SAMPLES = {s["id"]: s for s in yaml.safe_load((DATA / "samples.yaml").read_text(encoding="utf-8"))}
 
 MAX_FILES = 8
 MAX_BYTES = {".txt": 50_000, ".jpg": 10_000_000, ".jpeg": 10_000_000, ".png": 10_000_000}  # accepted files and their size limits
 
-# A session can only move along these arrows, so a bug can't jump from CHECKING to an approval.
-NEXT_STATES = {
-    "AWAITING_DOCS": {"CHECKING"},
-    "CHECKING": {"RESULT_READY", "FAILED"},
-    "RESULT_READY": {"AWAITING_APPROVAL", "AWAITING_DOCS", "CHECKING"},
-    "AWAITING_APPROVAL": {"RESULT_READY"},
-    "FAILED": {"CHECKING", "AWAITING_DOCS"},
-}
-
 
 # --- errors: every one reaches the screen as {"error": {code, message, retryable, requestId}} ---
-
-class ApiError(Exception):
-    def __init__(self, status, code, message):
-        self.status, self.code, self.message = status, code, message
-
 
 def error_response(request, status, code, message):
     return JSONResponse({"error": {"code": code, "message": message, "retryable": False,
                                    "requestId": request.headers.get("x-request-id")}}, status)
-
-
-# --- sessions ---
-
-def now():
-    return datetime.now(ZoneInfo("Asia/Kolkata"))
-
-
-def new_id(prefix):
-    return f"{prefix}_{uuid4().hex[:16]}"
-
-
-def move(session, state):
-    if state not in NEXT_STATES[session["state"]]:
-        raise ApiError(409, "INVALID_TRANSITION", f"This can't be done while the application is {session['state']}.")
-    session["state"] = state
-    session["updatedAt"] = now().isoformat(timespec="seconds")
-
-
-def found(session):
-    if session is None:
-        raise ApiError(404, "SESSION_NOT_FOUND", "This application was not found. Start a new one.")
-    return session
-
-
-def is_approved(session):
-    return any(a["status"] == "approved" for a in session["approvals"])
-
-
-def refuse_if_approved(session):
-    if is_approved(session):
-        raise ApiError(409, "INVALID_TRANSITION", "This application is already approved. Start a new one to check other documents.")
-
-
-def reopen(session):
-    """Before the documents change, drop the old result, because it no longer describes them."""
-    refuse_if_approved(session)
-    if session["state"] == "AWAITING_APPROVAL":
-        move(session, "RESULT_READY")
-    if session["state"] != "AWAITING_DOCS":
-        move(session, "AWAITING_DOCS")
-    session.update(result=None, error=None, approvals=[])
 
 
 def view(session):
@@ -113,7 +50,7 @@ def view(session):
         "sessionId": session["sessionId"],
         "state": session["state"],
         "runId": session["runId"],
-        "service": {"id": card["id"], "name": card["name"], "rulesVersion": rules_version(card),
+        "service": {"id": card["id"], "name": card["name"], "rulesVersion": workflow.rules_version(card),
                     "requirements": [{"id": r["id"], "anyOf": r["any_of"]} for r in card["requirements"]]},
         "applicant": session["applicant"],
         "documents": [{k: d.get(k) for k in ("documentId", "file", "kind", "status", "problem", "numberHidden")}
@@ -122,106 +59,11 @@ def view(session):
         "approvals": session["approvals"],
         "result": session["result"],
         "error": session["error"],
+        "entry": session.get("entry"),
+        "messages": session.get("messages", []),
+        "thinking": session.get("thinking", False),
         "updatedAt": session["updatedAt"],
     }
-
-
-# --- the check ---
-
-def rules_version(card):
-    return str(card["sources"]["dept"]["fetched"])
-
-
-def check_result(session, as_of):
-    """Run the rules on the fields that were read, and shape the answer as the CheckResult contract."""
-    card = load_card(session["serviceId"])
-    settings = yaml.safe_load(SETTINGS.read_text(encoding="utf-8"))
-    a = session["applicant"]
-    form = {"name": a["name"], "dob": a["dob"], "pin": a["pin"], "permanent_pin": a["permanentPin"]}
-    docs = [{"file": d["file"], "photo": d.get("photo", False), **d["fields"]} for d in session["documents"] if d["status"] == "read"]
-    unread = [f"{d['file']}: {d['problem']}" for d in session["documents"] if d["status"] == "unreadable"]
-    got = check_bundle(session["serviceId"], form, as_of, docs, settings, unread)
-
-    status = {"DOC_MISSING": "missing", "UNREADABLE": "unsure"}
-    items = [{"requirementId": p["requirement"], "status": "ok", "evidence": p["message"]} for p in got["passed"]]
-    items += [{"requirementId": i["requirement"], "status": status.get(i["code"], "issue"), "issueCode": i["code"],
-               "severity": i["severity"], "evidence": i["message"], "fix": i["fix"]} for i in got["issues"]]
-    order = [r["id"] for r in card["requirements"]] + ["all_documents"]
-    items.sort(key=lambda i: order.index(i["requirementId"]))
-    return {
-        "serviceId": card["id"],
-        "rulesVersion": rules_version(card),
-        "asOf": as_of,
-        "verdict": got["verdict"],
-        "items": items,
-        "summary": {s: sum(i["status"] == s for i in items) for s in ("ok", "issue", "missing", "unsure")},
-        "office": {"applyAt": card["apply_at"], "timeLimitDays": card["time_limit_days"],
-                   "timeLimitSource": card["sources"]["dept"]["url"]},
-        "operatorSettings": settings,
-        "sources": [s["url"] for s in card["sources"].values()],
-    }
-
-
-def register_approval(session):
-    """The card the operator approves before the application counts as ready to file."""
-    result = session["result"]
-    return {"approvalId": new_id("apr"), "kind": "register_entry", "status": "pending",
-            "noteRequired": result["verdict"] == "NEEDS_HUMAN", "note": None, "decidedAt": None, "decidedBy": None,
-            "payload": {"applicant": session["applicant"]["name"], "service": result["serviceId"],
-                        "verdict": result["verdict"], "status": "ready_to_file"}}
-
-
-def read_fields(d, log_call):
-    """The model reads a specimen once. After that its saved answer is used, so the public demo doesn't use up the quota."""
-    if not d.get("specimen"):
-        return extract_fields(d["text"], log_call).model_dump(mode="json")
-    key = reading_key(d["text"])
-    fields = store.reading(key)
-    if fields is None:
-        fields = extract_fields(d["text"], log_call).model_dump(mode="json")
-        store.save_reading(key, fields)
-    return fields
-
-
-def run_check(session_id, owner, request_id):
-    """Runs after the web request has returned. Each document is saved as it is read, so a retry skips the ones already done."""
-    try:
-        session = store.get(session_id, owner)
-        documents = session["documents"]
-
-        def log_call(call):
-            store.log_call({**call, "session_id": session_id, "run_id": session["runId"], "request_id": request_id})
-
-        for n, d in enumerate(documents):
-            if d["text"]:  # still to be read; an unreadable photo has no text
-                try:
-                    fields = read_fields(d, log_call)
-                    d.update(status="read", problem=None, fields=fields, kind=fields["doc_type"], text=None)
-                except ValidationError:  # the model's reply never fitted the schema: a person looks at this one
-                    d.update(status="unreadable", problem="could not be read")
-            with store.edit(session_id, owner) as s:
-                s["documents"][n] = d
-                s["progress"]["done"] = n + 1
-        with store.edit(session_id, owner) as s:
-            s["result"] = check_result(s, now().date().isoformat())
-            move(s, "RESULT_READY")
-            # Nothing to approve while a problem is open. "Unsure" alone can be approved, with a note.
-            if not any(i.get("severity") == "block" for i in s["result"]["items"]):
-                s["approvals"] = [register_approval(s)]
-                move(s, "AWAITING_APPROVAL")
-    except Exception as e:
-        # Log the type only: the message can quote the document.
-        log.error("check on %s failed: %s", session_id, type(e).__name__)
-        reading_down = isinstance(e, OpenAIError)
-        fail(session_id, owner, "MODEL_UNAVAILABLE" if reading_down else "INTERNAL",
-             "The reading service is down or out of quota. Try again in a minute." if reading_down
-             else "The check stopped because of an error in the app. Try again.")
-
-
-def fail(session_id, owner, code, message):
-    with store.edit(session_id, owner) as s:
-        s["error"] = {"code": code, "message": message, "retryable": True}
-        move(s, "FAILED")
 
 
 # --- the API ---
@@ -232,9 +74,14 @@ async def lifespan(app):
         if not os.environ.get(name):
             raise RuntimeError(f"{name} is not set. See .env.example.")
     redact_server_logs()
-    for s in store.all():
-        if s["state"] == "CHECKING":  # the app was stopped in the middle of this check
-            fail(s["sessionId"], s["owner"], "INTERNAL", "The app restarted during this check. Try again.")
+    for s in workflow.store.all():  # the app may have been stopped in the middle of something
+        if s["state"] == "CHECKING":
+            workflow.fail(s["sessionId"], s["owner"], "INTERNAL", "The app restarted during this check. Try again.")
+        if s.get("thinking") or (s.get("entry") or {}).get("sheet") == "saving":
+            with workflow.store.edit(s["sessionId"], s["owner"]) as s:
+                s["thinking"] = False
+                if s.get("entry"):
+                    s["entry"]["sheet"] = "waiting"
     yield
 
 
@@ -286,9 +133,19 @@ class ApprovalInput(BaseModel):
     note: Annotated[str, Field(max_length=500)] = ""
 
 
+class FiledInput(BaseModel):
+    type: Literal["filed"]
+    filedOn: date
+
+
+class MessageInput(BaseModel):
+    type: Literal["message"]
+    text: Annotated[str, Field(max_length=1000, pattern=r"\S")]
+
+
 class Turn(BaseModel):
     sessionId: str
-    input: Annotated[CheckInput | ApprovalInput, Field(discriminator="type")]
+    input: Annotated[CheckInput | ApprovalInput | FiledInput | MessageInput, Field(discriminator="type")]
 
 
 @app.get("/v1/health")
@@ -299,8 +156,8 @@ def health():
 def add_session(owner, service_id, applicant, documents=()):
     session = {"sessionId": new_id("ses"), "owner": owner, "serviceId": service_id, "state": "AWAITING_DOCS", "runId": None,
                "applicant": applicant.model_dump(mode="json"), "documents": list(documents), "progress": None,
-               "approvals": [], "result": None, "error": None, "updatedAt": now().isoformat(timespec="seconds")}
-    store.add(session)
+               "approvals": [], "result": None, "error": None, "entry": None, "messages": [], "thinking": False, "updatedAt": now().isoformat(timespec="seconds")}
+    workflow.store.add(session)
     return view(session)
 
 
@@ -316,8 +173,8 @@ def list_sessions(user: User):
              "service": s["serviceId"], "state": s["state"], "documents": len(s["documents"]),
              "verdict": s["result"] and s["result"]["verdict"], "summary": s["result"] and s["result"]["summary"],
              "approval": s["approvals"][0]["status"] if s["approvals"] else None,
-             "note": s["approvals"][0]["note"] if s["approvals"] else None, "updatedAt": s["updatedAt"]}
-            for s in store.all(user)]
+             "note": s["approvals"][0]["note"] if s["approvals"] else None, "entry": s.get("entry"), "updatedAt": s["updatedAt"]}
+            for s in workflow.store.all(user)]
 
 
 @app.get("/v1/samples")
@@ -348,7 +205,7 @@ def open_sample(sample_id: str, user: User):
 
 @app.get("/v1/sessions/{session_id}")
 def get_session(session_id: str, user: User):
-    return view(found(store.get(session_id, user)))
+    return view(found(workflow.store.get(session_id, user)))
 
 
 def to_document(filename, file):
@@ -382,10 +239,10 @@ def to_document(filename, file):
 def add_documents(session_id: str, files: list[UploadFile], user: User):
     if len(files) > MAX_FILES:
         raise ApiError(413, "TOO_MANY_FILES", f"An application can have at most {MAX_FILES} documents.")
-    refuse_if_approved(found(store.get(session_id, user)))  # before spending time on photos
+    workflow.refuse_if_approved(found(workflow.store.get(session_id, user)))  # before spending time on photos
     new = [to_document(f.filename, f.file) for f in files]
-    with store.edit(session_id, user) as s:
-        reopen(found(s))
+    with workflow.store.edit(session_id, user) as s:
+        workflow.reopen(found(s))
         names = {d["file"] for d in new}
         s["documents"] = [d for d in s["documents"] if d["file"] not in names] + new  # same name = corrected copy
         if len(s["documents"]) > MAX_FILES:
@@ -395,51 +252,78 @@ def add_documents(session_id: str, files: list[UploadFile], user: User):
 
 @app.delete("/v1/sessions/{session_id}/documents/{document_id}")
 def remove_document(session_id: str, document_id: str, user: User):
-    with store.edit(session_id, user) as s:
-        reopen(found(s))
+    with workflow.store.edit(session_id, user) as s:
+        workflow.reopen(found(s))
         s["documents"] = [d for d in s["documents"] if d["documentId"] != document_id]
         return view(s)
 
 
 @app.post("/v1/turn")
 def turn(body: Turn, background: BackgroundTasks, user: User, x_request_id: Annotated[str | None, Header()] = None):
-    with store.edit(body.sessionId, user) as s:
+    link = workflow.store.link(user)
+    with workflow.store.edit(body.sessionId, user) as s:
         found(s)
-        if body.input.type == "approval":
-            decide(s, body.input)
-            return view(s)
-        if s["state"] == "CHECKING":  # a double click gets the run that is already going
-            return JSONResponse(view(s), 202)
-        refuse_if_approved(s)
-        if not s["documents"]:
-            raise ApiError(422, "VALIDATION_ERROR", "Add at least one document first.")
-        move(s, "CHECKING")
-        s.update(runId=new_id("run"), result=None, error=None, approvals=[],
-                 progress={"step": "read_document", "done": 0, "total": len(s["documents"])})
-        background.add_task(run_check, body.sessionId, user, x_request_id)
-        return JSONResponse(view(s), 202)
+        match body.input:
+            case CheckInput():
+                if s["state"] != "CHECKING":  # a double click gets the run that is already going
+                    workflow.begin_check(s)
+                    background.add_task(workflow.run_check, body.sessionId, user, x_request_id)
+                return JSONResponse(view(s), 202)
+            case MessageInput(text=text):
+                if s.get("thinking"):
+                    raise ApiError(409, "INVALID_TRANSITION", "Wait for the answer to your last question.")
+                s.setdefault("messages", []).append({"role": "operator", "text": mask_aadhaar(text), "at": now().isoformat(timespec="seconds")})
+                s["thinking"] = True
+                background.add_task(loop.answer, body.sessionId, user, x_request_id)
+                return JSONResponse(view(s), 202)
+            case ApprovalInput(approvalId=approval_id, decision=decision, note=note):
+                workflow.decide(s, approval_id, decision, note)
+            case FiledInput(filedOn=filed_on):
+                workflow.mark_filed(s, filed_on)
+        # An approval or a filing date changes the register, so it goes to the operator's sheet next, if they connected one.
+        if (s.get("entry") or {}).get("sheet") == "waiting" and link and not link["expired"]:
+            s["entry"]["sheet"] = "saving"
+            background.add_task(workflow.sync_sheet, user)
+        return view(s)
 
 
-def decide(session, answer):
-    """Record the operator's decision on the open approval card. A repeat of the same decision changes nothing."""
-    approval = next((a for a in session["approvals"] if a["approvalId"] == answer.approvalId), None)
-    status = {"approve": "approved", "reject": "rejected"}[answer.decision]
-    if approval is None or approval["status"] not in ("pending", status):
-        raise ApiError(409, "INVALID_TRANSITION", "This approval is no longer open. Reload the application.")
-    if approval["status"] == status:
-        return
-    if status == "approved" and approval["noteRequired"] and not answer.note.strip():
-        raise ApiError(422, "VALIDATION_ERROR", "Write what you checked by hand before approving.")
-    move(session, "RESULT_READY")
-    approval.update(status=status, note=answer.note.strip() or None, decidedAt=session["updatedAt"], decidedBy=session["owner"])
+# --- the operator's Google Sheet ---
+
+class SheetPermission(BaseModel):
+    code: str
+    redirectUri: str
 
 
-@app.get("/v1/register")
-def register(user: User):
-    """Applications this user has approved as ready to file."""
-    return [{"sessionId": s["sessionId"], **a["payload"], "note": a["note"], "approvedAt": a["decidedAt"]}
-            for s in store.all(user) for a in s["approvals"] if a["status"] == "approved"]
+@app.get("/v1/sheet")
+def sheet(user: User):
+    return workflow.sheet_status(user)
 
+
+@app.post("/v1/sheet")
+def connect_sheet(body: SheetPermission, user: User):
+    """The operator came back from Google's permission page. Make their register sheet and write what is already approved."""
+    try:
+        workflow.connect_sheet(user, body.code, body.redirectUri)
+    except sheets.SheetError as e:
+        workflow.log.error("connecting a sheet failed: %s", e)
+        raise ApiError(502, "INTEGRATION_FAILED", "Google did not give permission. Try again.") from None
+    workflow.sync_sheet(user)
+    return workflow.sheet_status(user)
+
+
+@app.post("/v1/sheet/sync")
+def sync_sheet(user: User):
+    workflow.sync_sheet(user)
+    return workflow.sheet_status(user)
+
+
+@app.delete("/v1/sheet")
+def disconnect_sheet(user: User):
+    workflow.disconnect_sheet(user)
+    return workflow.sheet_status(user)
+
+
+# --- speed, cost and errors ---
 
 def percentile(values, p):
     """The value that p percent of the calls stayed at or under."""
@@ -448,19 +332,22 @@ def percentile(values, p):
 
 @app.get("/v1/usage")
 def usage():
-    """Speed, cost and errors of the latest 1,000 calls to the model. The web server shows this to admins only."""
-    calls = store.calls()
-    checks = {}
+    """Speed, cost and errors of the latest 1,000 calls to the model and to the tools. The web server shows this to admins only."""
+    calls = workflow.store.calls()
+    runs = {}
     for c in calls:
-        checks.setdefault(c["run_id"], []).append(c)
+        runs.setdefault(c["run_id"], []).append(c)
+    checks = {i: run for i, run in runs.items() if not i.startswith("ask_")}  # the others are questions to the assistant
+    tools = Counter((c["tool"], c["outcome"]) for c in workflow.store.calls(tool_calls))
     check_ms = [sum(c["ms"] for c in run) for run in checks.values()]
     check_costs = [sum(c["cost_usd"] for c in run) for run in checks.values() if all(c["cost_usd"] is not None for c in run)]
     errors = [c["error"] for c in calls if c["error"]]
     return {
-        "calls": len(calls), "checks": len(checks), "errors": {e: errors.count(e) for e in sorted(set(errors))},
+        "calls": len(calls), "checks": len(checks), "questions": len(runs) - len(checks), "errors": {e: errors.count(e) for e in sorted(set(errors))},
         "callMs": {"p50": percentile([c["ms"] for c in calls], 50), "p95": percentile([c["ms"] for c in calls], 95)},
         "checkMs": {"p50": percentile(check_ms, 50), "p95": percentile(check_ms, 95)},
         "totalCostUsd": sum(c["cost_usd"] or 0 for c in calls),
         "costPerCheckUsd": statistics.median(check_costs) if check_costs else None,
-        "recent": [{k: c[k] for k in ("at", "model", "ms", "input_tokens", "output_tokens", "cost_usd", "error")} for c in calls[:20]],
+        "tools": [{"tool": name, "outcome": outcome, "count": n} for (name, outcome), n in sorted(tools.items())],
+        "recent": [{k: c[k] for k in ("at", "purpose", "model", "ms", "input_tokens", "output_tokens", "cost_usd", "error")} for c in calls[:20]],
     }
