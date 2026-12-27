@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Nazia Khatoon",
+    "dob": "1995-12-01",
+    "pin": "110044"
+  }
+}

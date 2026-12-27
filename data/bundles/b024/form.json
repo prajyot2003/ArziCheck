@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Tarun Bhatia",
+    "dob": "1999-05-06",
+    "pin": "110064"
+  }
+}

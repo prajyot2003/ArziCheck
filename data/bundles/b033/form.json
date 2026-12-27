@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Zoya Siddiqui",
+    "dob": "2000-02-22",
+    "pin": "110007"
+  }
+}

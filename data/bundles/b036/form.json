@@ -1,0 +1,10 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Vikas Thakur",
+    "dob": "1989-03-27",
+    "pin": "110062",
+    "permanent_pin": "110005"
+  }
+}

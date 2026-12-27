@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Mohit Rana",
+    "dob": "1996-01-18",
+    "pin": "110043"
+  }
+}

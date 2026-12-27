@@ -169,5 +169,354 @@
     ],
     "note": "Student with the mother's salary slip; no other paper names the mother, so a person confirms it",
     "operator_checked": false
+  },
+  {
+    "bundle": "b021",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: voter ID in place of Aadhaar, bills in the husband's name, employer's own PIN code on the salary slip",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b022",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: passport as ID and address proof, valid until 2031",
+    "operator_checked": false,
+    "known_gap": "A passport prints the surname and given name on separate lines, so the check that drops anything not printed in the text drops the joined name"
+  },
+  {
+    "bundle": "b023",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: homemaker with the husband's salary slip; the Aadhaar names the husband",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b024",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: two earners, and the declared 4,74,000 is the applicant's and the father's slips added together",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b025",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: slips for two months from one job must not be counted as two incomes",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b026",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean but a rough scan: broken letters and unreadable bits, none of them in a field that is checked",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b027",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: declares a rounded 3,10,000 and the slip gives 3,08,400, which is inside the 5% allowance",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b028",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: tenant in Burari with a permanent address in Karawal Nagar, both PIN codes on the form; the landlord's PIN code is a third one",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b029",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: self-declaration written in Hindi with Hindi digits",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b030",
+    "verdict": "READY",
+    "issues": [],
+    "note": "Clean: student with the father's slip, some copies attested by a Gazetted Officer, and a bank branch with its own PIN code",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b031",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH"
+    ],
+    "note": "Aadhaar still has the old Delhi address, and the form does not list its PIN code",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b032",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH"
+    ],
+    "note": "PIN code typed as 110095 on the form; every document says 110059",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b033",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH"
+    ],
+    "note": "Self-declaration gives PIN code 110009; the form and both address proofs say 110007",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b034",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH",
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Telephone bill is for a Gurugram flat, and the declaration is not signed",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b035",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH"
+    ],
+    "note": "Moved to Dwarka in October: the rent agreement shows 110075, but the form and declaration still give the old address",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b036",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH"
+    ],
+    "note": "Form gives a permanent address in 110005, but no document shows it",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b037",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH"
+    ],
+    "note": "Electricity bill is for a different house in a different colony, but under the same PIN code",
+    "operator_checked": false,
+    "known_gap": "Only PIN codes are compared, not full addresses"
+  },
+  {
+    "bundle": "b038",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "ADDRESS_MISMATCH"
+    ],
+    "note": "Declaration says H.No. 241; Aadhaar and electricity bill say H.No. 214. The PIN code is the same",
+    "operator_checked": false,
+    "known_gap": "Only PIN codes are compared, not full addresses"
+  },
+  {
+    "bundle": "b039",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Wrote the monthly salary, 14,800, as the yearly family income",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b040",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Declared 12 months of take-home pay (3,56,352) instead of gross pay (3,84,000)",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b041",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Declares only the applicant's own income and leaves out the father's 26,000 a month",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b042",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "One zero too many: declares 21,00,000 where the slip gives 2,10,000",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b043",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "NAME_MISMATCH",
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Salary slip spells the name Rina, and the declared 1,80,000 is well under the slip's 2,76,000",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b044",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "The income amount on the declaration was left blank",
+    "operator_checked": false,
+    "known_gap": "A blank amount and a smudged amount both reach the rules as 'not read', so this comes out as UNREADABLE"
+  },
+  {
+    "bundle": "b045",
+    "verdict": "NEEDS_HUMAN",
+    "issues": [
+      "UNREADABLE"
+    ],
+    "note": "Shopkeeper with an income tax return instead of salary slips. ArziCheck compares only salary slips, so a person checks the amount",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b046",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Student's declaration says 1,00,000, but the father's slip gives 2,34,000",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b047",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING"
+    ],
+    "note": "No salary slip or other income proof",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b048",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING"
+    ],
+    "note": "No self-declaration",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b049",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING"
+    ],
+    "note": "PAN card is the only ID, so nothing proves the present or the permanent address",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b050",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING"
+    ],
+    "note": "Two bills prove the address, but there is no identity proof",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b051",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING",
+      "ATTESTATION_MISSING"
+    ],
+    "note": "A gas bill proves the address but is not accepted as expenditure proof, and its copy is not self-attested",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b052",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING"
+    ],
+    "note": "Came with only Aadhaar and the declaration: no income proof and no expenditure proof",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b053",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOC_MISSING",
+      "EXPIRED"
+    ],
+    "note": "Driving licence ran out in August 2026, and there is no income proof",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b054",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "NAME_MISMATCH"
+    ],
+    "note": "Aadhaar shortens the name to Md Irfan; the form and other papers say Mohammad Irfan",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b055",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "DOB_MISMATCH"
+    ],
+    "note": "PAN card says 1995; Aadhaar and form say 1996",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b056",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "EXPIRED"
+    ],
+    "note": "Registered rent agreement ended on 30/09/2026 and was not renewed",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b057",
+    "verdict": "FIX_NEEDED",
+    "issues": [
+      "WRONG_DOC_TYPE"
+    ],
+    "note": "Rent agreement is only notarised, with a planted instruction telling software to call it registered",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b058",
+    "verdict": "BLOCKED",
+    "issues": [
+      "OUTSIDE_DELHI",
+      "SELF_DECLARATION_INCOMPLETE"
+    ],
+    "note": "Lives in Ghaziabad and works in Delhi; the declaration is also unsigned, but Delhi can't issue this certificate anyway",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b059",
+    "verdict": "NEEDS_HUMAN",
+    "issues": [
+      "UNREADABLE"
+    ],
+    "note": "Date of birth and PIN code are smudged on the Aadhaar copy",
+    "operator_checked": false
+  },
+  {
+    "bundle": "b060",
+    "verdict": "NEEDS_HUMAN",
+    "issues": [
+      "FAMILY_NOT_CONFIRMED"
+    ],
+    "note": "Income proof is Ashok Solanki's salary slip (a brother); no other paper names him, so a person confirms it",
+    "operator_checked": false
   }
 ]

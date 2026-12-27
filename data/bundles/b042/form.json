@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Pankaj Lodhi",
+    "dob": "1990-01-09",
+    "pin": "110041"
+  }
+}

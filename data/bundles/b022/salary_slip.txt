@@ -1,0 +1,13 @@
+[SPECIMEN - NOT A REAL DOCUMENT]
+SPECIMEN INFOTECH PVT LTD
+Payslip: November 2026
+Name: Nisha Talwar      Designation: Support Engineer
+UAN: XXXXXXXX6204
+                           Month    Year to date
+Basic                     25,200        2,01,600
+HRA                       12,600        1,00,800
+Conveyance                 4,200          33,600
+Total Earnings (A)        42,000        3,36,000
+Total Deductions (B)       3,024          24,192
+Net Salary (A-B)          38,976        3,11,808
+Self attested - sd/- Nisha Talwar

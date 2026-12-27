@@ -1,0 +1,9 @@
+{
+  "service": "DL-INCOME",
+  "as_of": "2026-12-15",
+  "applicant": {
+    "name": "Aman Gill",
+    "dob": "2000-09-29",
+    "pin": "110026"
+  }
+}
