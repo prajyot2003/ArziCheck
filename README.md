@@ -1,19 +1,24 @@
 # ArziCheck
 
+[![CI](https://github.com/prajyot2003/ArziCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/prajyot2003/ArziCheck/actions/workflows/ci.yml)
+
 ArziCheck checks a Delhi Income or Domicile Certificate application before a cyber café or CSC operator files it on [e-District](https://edistrict.delhigovt.nic.in/), so it doesn't come back with a deficiency memo.
 
-**Status:** the income certificate works end to end on this computer, with specimen photos and text. Domicile has rules and test cases but no screens yet. See [Not built yet](#not-built-yet).
+**Status:** the income certificate works end to end with specimen photos and text, on your own computer or [online](docs/deploy.md). Domicile has rules and test cases but no screens yet. See [Not built yet](#not-built-yet).
 
 ## How it works
 
-1. **Read.** The text in a photo is read on this computer (`agent/photo.py`). Aadhaar and other long numbers are masked, then only the text goes to an LLM, which returns typed fields (document type, name, date of birth, PIN code, dates, income, signature, attestation). The reply must fit a JSON schema and is validated with Pydantic. Any name, PIN code, amount or year that isn't in the text is dropped. See `agent/extract.py`.
+1. **Read.** The app itself reads the text in a photo (`agent/photo.py`). Aadhaar and other long numbers are masked, then only the text goes to an LLM, which returns typed fields (document type, name, date of birth, PIN code, dates, income, signature, attestation). The reply must fit a JSON schema and is validated with Pydantic. Any name, PIN code, amount or year that isn't in the text is dropped. See `agent/extract.py`.
 2. **Check.** Plain Python rules compare those fields with the rule card for the service. The LLM never decides the verdict. See `agent/rules.py` and `data/rules/`.
 3. **Report.** A verdict and a checklist. Each problem names its requirement, the document it came from and what to do about it.
 4. **Approve.** A person approves the checklist before the application counts as ready to file. Approval stays closed while a problem is open, and needs a note when something couldn't be read. ArziCheck never files anything itself.
 
 ```
 React (web/src)  ->  Express (web/server.js)  ->  Python agent (agent/service.py)  ->  LLM
-  screens              /api, adds the token          photo text, masking, rules        reads masked text only
+  screens              sign-in, limits, /api         photo text, masking, rules        reads masked text only
+                                                                |
+                                                                v
+                                                     SQLite here, Postgres online
 ```
 
 | Verdict | Meaning |
@@ -32,13 +37,16 @@ cp .env.example .env     # add your API key
 ./run.sh                 # installs, builds and starts the app at http://localhost:3000
 ```
 
-To try it, start an application with the name, date of birth and PIN code from `data/bundles/b004/form.json`, then upload the four photos in `data/photos/b004` (or that bundle's `.txt` files). The check uses one LLM request per document.
+Choose **Use on this computer** and open one of the specimen applications. To add documents yourself, start an application with the name, date of birth and PIN code from `data/bundles/b004/form.json`, then upload the four photos in `data/photos/b004` (or that bundle's `.txt` files). The check uses one LLM request per document.
+
+To put it online, follow [docs/deploy.md](docs/deploy.md).
 
 The checker also runs without the app:
 
 ```bash
 source .venv/bin/activate
-python -m pytest                           # rule checks and privacy scan, no API key needed
+python -m pytest                           # agent tests and privacy scan, no API key needed
+(cd web && npm test)                       # sign-in and access tests
 python -m agent.check data/bundles/b002    # check one application
 python -m evals.run v0                     # score every case, saves evals/results/v0.json
 ```
@@ -52,26 +60,50 @@ python -m evals.run v0                     # score every case, saves evals/resul
 | `agent/rules.py` | Rule checks, issue codes and the verdict |
 | `agent/check.py` | Reads a bundle, runs both steps, prints the problems |
 | `agent/service.py` | The agent's API: sessions, background check, approval |
-| `agent/store.py` | Saves sessions in SQLite (`var/arzicheck.db`) |
-| `web/server.js` | Express gateway: serves the screens and passes `/api` calls to the agent |
+| `agent/store.py` | Saves sessions and the log of model calls: SQLite (`var/app.db`), or Postgres when `DATABASE_URL` is set |
+| `agent/logs.py` | Hides personal numbers in the server log |
+| `web/server.js` | Express gateway: serves the screens, checks who may do what and passes `/api` calls to the agent |
+| `web/auth.js` | Sign-in with Google, the demo, or this computer |
 | `web/src/` | React screens |
-| `run.sh` | Starts the agent and the web server together |
+| `run.sh` | Starts the app on this computer |
+| `Dockerfile`, `start.sh` | The container with both servers |
+| `deploy.sh` | Puts the container on Google Cloud Run |
+| `.github/workflows/ci.yml` | Runs every test and starts the container on each push |
 | `data/rules/` | Rule cards written from the official Delhi pages |
 | `data/fixes.yaml` | What to do about each issue code |
 | `data/operator_settings.yaml` | What the operator's SDM office accepts |
 | `data/bundles/` | Specimen applications with fictional names |
+| `data/samples.yaml` | The specimens anyone can open from the start page |
 | `data/photos/` | Practice photos of some specimens, and one blurred one |
 | `tools/make_photos.py` | Makes practice photos from a bundle |
 | `evals/cases.json` | Expected verdict and issues for each bundle |
 | `evals/run.py` | Scores the checker; results go to `evals/results/` |
-| `tests/` | Rules, labelled income cases, API and privacy scan. None of them call the LLM |
+| `tests/`, `web/server.test.js` | Rules, labelled income cases, API, sign-in and privacy scan. None of them call the LLM |
+| `docs/deploy.md` | Going online: what to set up, release, roll back, change keys |
 | `docs/plan.md` | The 3-week build plan: discovery, scope, architecture, agent design, evals and day-by-day schedule |
 
 More on the data, privacy rules and adding cases in [data/README.md](data/README.md).
 
+## Who can do what
+
+| | Demo | Operator | Admin |
+|---|---|---|---|
+| Signs in with | nothing | Google, if on the list | Google, if on the list |
+| Open and check specimens | yes | yes | yes |
+| Add own documents | no | yes | yes |
+| See speed, cost and errors of model calls | no | no | yes |
+
+Everyone sees only their own applications, and each demo visitor gets a workspace of their own. `./run.sh` adds "Use on this computer", an admin sign-in without an account. With it the server accepts connections from that computer only.
+
+## What is logged
+
+- Every call to the model: time, tokens, cost at the provider's list price, and the error if there was one (`llm_calls` table, shown on the Usage page). Never the document text or the reply.
+- Every API request: a reference (`req_...`), the path, the status and the time. The screen shows the same reference with an error.
+- Aadhaar numbers, mobile numbers, PANs and email addresses are hidden in the agent's log, whatever a library prints.
+
 ## Photos and privacy
 
-- A photo is opened in memory, its printed text is read by [RapidOCR](https://github.com/RapidAI/RapidOCR) on this computer, and the photo is dropped. ArziCheck keeps no copy and never sends it to the LLM. (The web framework may hold a large upload in a temporary file for the seconds it takes to read.)
+- A photo is opened in memory, its printed text is read by [RapidOCR](https://github.com/RapidAI/RapidOCR) inside the app, and the photo is dropped. ArziCheck keeps no copy and never sends it to the LLM. (The web framework may hold a large upload in a temporary file for the seconds it takes to read.)
 - Numbers are masked before the text is saved or sent. If a photo looks like an Aadhaar card and no number was found to mask, the whole document is held back.
 - Text the reader is unsure of becomes `[unreadable]`. If that is most of the page, the operator is asked for a better photo and nothing is sent.
 - Unread details give NEEDS_HUMAN, never READY.
@@ -108,6 +140,10 @@ A session moves only along these states, and the agent refuses anything else:
 
 | Call | What it does |
 |---|---|
+| `GET /api/auth/me`, `POST /api/auth/demo`, `POST /api/auth/logout` | Who is signed in, demo sign-in, sign out |
+| `GET /api/auth/google` | Google sign-in, which returns to `/api/auth/google/callback` |
+| `GET /api/samples`, `POST /api/samples/{id}` | The specimens, and a new session from one |
+| `GET /api/applications` | This user's applications, newest first |
 | `POST /api/applications` | Starts a session: `{serviceHint, applicant: {name, dob, pin, permanentPin?}}` |
 | `GET /api/applications/{sessionId}` | The session: state, documents, progress, result, approvals |
 | `POST /api/applications/{sessionId}/documents` | Adds files (multipart `files`): JPG, PNG or `.txt`. The answer comes once the photos are read |
@@ -115,10 +151,13 @@ A session moves only along these states, and the agent refuses anything else:
 | `POST /api/applications/{sessionId}/check` | Starts a check and returns at once; the screen asks for the session every 2 seconds |
 | `POST /api/applications/{sessionId}/approvals/{approvalId}` | `{decision: "approve" or "reject", note}` |
 | `GET /api/register` | Applications approved as ready to file |
+| `GET /api/usage` | Admin only: speed, cost and errors of model calls |
+| `GET /health` | Says whether both servers are up |
 
 ## Not built yet
 
 - PDFs, HEIC photos, Hindi-only documents and handwriting. A document like that is reported as not readable.
 - Domicile screens, chat, and answers from the official pages.
-- Login, deployment, Postgres and the Google Sheets register. Until then the app accepts connections from this computer only, and only specimens should be used.
+- The Google Sheets register, and the tool-calling agent loop.
+- A consent step and automatic deletion of old applications. Until then only specimens should be used.
 - Confidence scores per field, and correcting a misread field on screen.

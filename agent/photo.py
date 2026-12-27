@@ -3,6 +3,7 @@
 The text recogniser (RapidOCR) is installed by pip with its model files, so it needs no account and no network.
 It reads English print. Hindi and handwriting come out as [unreadable].
 """
+import os
 import re
 from functools import cache
 from io import BytesIO
@@ -19,6 +20,7 @@ class UnreadablePhoto(Exception):
 
 @cache
 def recogniser():
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # onnxruntime, which RapidOCR uses, otherwise reports usage events to Microsoft
     from rapidocr import RapidOCR  # slow to import, so only when the first photo arrives
     return RapidOCR(params={"Global.log_level": "error"})
 

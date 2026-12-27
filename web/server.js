@@ -9,7 +9,7 @@ import { auth, cookies, userOf } from "./auth.js";
 const { SERVICE_TOKEN, LOCAL_LOGIN, AGENT_URL = "http://127.0.0.1:8000", PORT = "3000" } = process.env;
 if (!SERVICE_TOKEN) throw new Error("SERVICE_TOKEN is not set. Start the app with ./run.sh");
 
-const MAX_UPLOAD = 81_000_000; // bytes in one request: 8 photos of 10 MB. The agent checks each file
+const MAX_UPLOAD = 32_000_000; // bytes in one request, which is also the most Cloud Run lets through. The agent checks each file
 
 const app = express();
 app.disable("x-powered-by");

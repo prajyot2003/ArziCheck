@@ -1,0 +1,49 @@
+# Runs on every push: the Python and web tests, then the real container, started and asked for a page.
+# Nothing here calls the LLM, so it needs no keys and uses no quota.
+name: CI
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: pip install -r requirements.txt
+      - name: Python tests, on Postgres as in the live app
+        run: python -m pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+
+      - name: Web tests and build
+        working-directory: web
+        run: npm ci && npm test && npm run build
+
+      - run: docker build -t arzicheck .
+      - name: Start the container and open a specimen as a demo visitor
+        run: |
+          docker run -d --name app -p 8080:8080 -e SESSION_SECRET=test -e LLM_BASE_URL=http://localhost -e LLM_API_KEY=test -e LLM_MODEL=test arzicheck
+          trap 'docker logs app' EXIT
+          curl --retry 30 --retry-delay 1 --retry-all-errors -sf localhost:8080/health
+          curl -sf -c cookies -H 'X-Forwarded-Proto: https' -X POST localhost:8080/api/auth/demo
+          curl -sf -b cookies -H 'X-Forwarded-Proto: https' -X POST localhost:8080/api/samples/in-order | grep '"numberHidden"'
