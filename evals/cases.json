@@ -182,8 +182,7 @@
     "verdict": "READY",
     "issues": [],
     "note": "Clean: passport as ID and address proof, valid until 2031",
-    "operator_checked": false,
-    "known_gap": "A passport prints the surname and given name on separate lines, so the check that drops anything not printed in the text drops the joined name"
+    "operator_checked": false
   },
   {
     "bundle": "b023",
