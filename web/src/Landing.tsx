@@ -53,7 +53,7 @@ export default function Landing(props: SignInProps) {
       </section>
       <footer>
         <p>ArziCheck is not a government service.</p>
-        <p>Specimens only for now. Don't add a real person's documents yet.</p>
+        <p>An application is deleted 7 days after its last change or, once it is filed, 7 days after the certificate is due.</p>
       </footer>
     </div>
   );

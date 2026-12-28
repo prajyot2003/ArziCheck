@@ -13,7 +13,7 @@ ACCOUNT="serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" # the ide
 URL="https://arzicheck-$NUMBER.$REGION.run.app"
 
 echo "Turning on the Google services the app needs..."
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com sheets.googleapis.com
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com sheets.googleapis.com cloudscheduler.googleapis.com
 for role in run.builder secretmanager.secretAccessor; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member="$ACCOUNT" --role="roles/$role" --condition=None >/dev/null
 done
@@ -46,10 +46,16 @@ for name in LLM_API_KEY DATABASE_URL; do
 done
 
 # --no-cpu-throttling: a check carries on after its request has been answered, so the CPU must stay on.
+# --execution-environment gen2: Google recommends it for work that needs a lot of CPU, which reading photos does.
 # --max-instances 1: agent/store.py locks edits inside one server, and it also puts a ceiling on the cost.
 gcloud run deploy arzicheck --source . --region "$REGION" --allow-unauthenticated \
-  --cpu 2 --memory 2Gi --max-instances 1 --no-cpu-throttling --timeout 300 \
+  --cpu 2 --memory 2Gi --max-instances 1 --no-cpu-throttling --timeout 300 --execution-environment gen2 \
   --set-env-vars LLM_BASE_URL=https://api.groq.com/openai/v1,LLM_MODEL=openai/gpt-oss-120b \
   --set-secrets "$SECRETS"
+
+# The app deletes old applications itself, but it sleeps when nobody visits. This wakes it every night, just after the date changes.
+gcloud scheduler jobs describe arzicheck-nightly --location "$REGION" >/dev/null 2>&1 ||
+  gcloud scheduler jobs create http arzicheck-nightly --location "$REGION" --schedule "5 0 * * *" --time-zone Asia/Kolkata \
+    --uri "$URL/health" --http-method GET --attempt-deadline 60s
 
 curl -sf "$URL/health" >/dev/null && echo "ArziCheck is online at $URL"

@@ -4,7 +4,7 @@ import Ask from "./Ask";
 import Filed from "./Filed";
 import { Cover, Mark } from "./parts";
 
-type Props = { session: Session; demo: boolean; busy: boolean; run: (request: Promise<Session>) => Promise<boolean> };
+type Props = { session: Session; demo: boolean; busy: boolean; run: (request: Promise<Session>) => Promise<boolean>; remove: (id: string) => void };
 
 /** Lets a long file name wrap after an underscore. */
 const breakable = (file: string) => file.replaceAll("_", "_\u200b");
@@ -23,7 +23,7 @@ function verdict({ verdict, summary }: CheckResult): [string, string] {
     "Some details could not be confirmed. Compare them with the original papers."];
 }
 
-export default function Application({ session: s, demo, busy, run }: Props) {
+export default function Application({ session: s, demo, busy, run, remove }: Props) {
   const path = `/applications/${s.sessionId}`;
   const [uploading, setUploading] = useState(false);
   const [over, setOver] = useState(false);
@@ -33,7 +33,7 @@ export default function Application({ session: s, demo, busy, run }: Props) {
   const approved = approval?.status === "approved";
   const filed = s.state === "SUBMITTED";
   const locked = checking || approved; // the server refuses changes too
-  const canAdd = !locked && !demo;
+  const canAdd = !locked && !demo && s.consentAt !== null;
 
   // A new result or an approval appears at the top of the page, so go there. Not when the page has only just opened.
   const opened = useRef(false);
@@ -100,7 +100,7 @@ export default function Application({ session: s, demo, busy, run }: Props) {
         )}
       </ul>
       <div aria-live="polite">
-        {uploading && <p>Reading the text in the photos. The photos are not saved, and only the text goes to the AI model, with long numbers hidden.</p>}
+        {uploading && <p>Reading the text in the photos. One photo can take 10 seconds or more, so please wait. The photos are not saved, and only the text goes to the AI model, with long numbers hidden.</p>}
         {checking && s.progress && (
           <label className="progress">
             {s.progress.done < s.progress.total ? `Reading paper ${s.progress.done + 1} of ${s.progress.total}` : "Checking the rules"}
@@ -126,6 +126,14 @@ export default function Application({ session: s, demo, busy, run }: Props) {
           {s.service.name}, born {when(s.applicant.dob, false)}, PIN {s.applicant.pin}
           {s.applicant.permanentPin && ` (permanent ${s.applicant.permanentPin})`}
         </p>
+        <div className="keep">
+          {s.consentAt && `Customer agreed on ${when(s.consentAt, false)}. `}Deleted on {when(s.deleteOn, false)}.{" "}
+          <button className="link" disabled={busy || checking} popoverTarget="delete">Delete now</button>
+          <div id="delete" className="picker" popover="auto">
+            <p>This deletes the application and everything read from its papers. It can't be undone. A row already in your Google Sheet stays there.</p>
+            <button disabled={busy} popoverTarget="delete" onClick={() => remove(s.sessionId)}>Delete now</button>
+          </div>
+        </div>
       </div>
 
       {approved && (

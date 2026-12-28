@@ -49,6 +49,14 @@ The app asks for one permission, `drive.file`: it can make a sheet and change th
 
 The permission is stored encrypted with a key made from `GOOGLE_CLIENT_SECRET`. If you change that secret, every operator has to connect once more.
 
+## Before a real customer's papers
+
+1. **Switch on Zero Data Retention at Groq.** Groq [doesn't keep requests by default, but may keep some for up to 30 days](https://console.groq.com/docs/your-data) to look into errors or abuse. Open [Data Controls](https://console.groq.com/settings/data-controls) and turn on Zero Data Retention, so that it keeps none.
+2. **Check that the nightly job is there.** `gcloud scheduler jobs list --location asia-south1` should show `arzicheck-nightly`. It wakes the server at 00:05 so that old applications are deleted on the right day even when nobody visits. Google gives [3 such jobs free](https://cloud.google.com/scheduler/pricing) for each billing account.
+3. **Read the notice aloud once.** The operator reads it to each customer (`web/src/New.tsx`). It is a careful design choice, not legal advice.
+
+A deleted application can still be restored from Neon's own history for 6 hours on the free plan. After that it is gone.
+
 ## Afterwards
 
 | To | Run in Cloud Shell |
@@ -68,5 +76,6 @@ When someone reports a problem, ask for the reference on their screen (`req_...`
 - Demo visitors can ask the assistant 10 questions a day in total, because one question can take several requests to the model.
 - One server at most (`--max-instances 1`), because edits are locked inside one server. That also caps the cost.
 - The first visit after a quiet spell takes longer, because the server and the database both go to sleep.
+- Reading a photo takes the online server several seconds, and photos are read one at a time. The specimens are read while the app is built, so they open at once.
 - Groq's free limits apply to everyone together. Demo visitors share saved readings of the specimens, so they use almost none of it.
-- Keep it to specimens. Before a real person's documents go in, the app still needs a consent step and automatic deletion.
+- An application is deleted 7 days after its last change or, once it is filed, 7 days after the certificate is due. What should last longer belongs in the Google Sheet.

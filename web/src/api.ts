@@ -49,6 +49,8 @@ export type Session = {
   entry: Entry | null;
   messages: Message[];
   thinking: boolean; // the assistant is working on an answer
+  consentAt: string | null; // when the customer agreed. Null on a specimen, which takes no other papers
+  deleteOn: string; // the day the server deletes it
 };
 
 /** Who is signed in, and which ways to sign in this server offers. */

@@ -76,12 +76,13 @@ class Store:
 
     @contextmanager
     def edit(self, session_id, owner):
-        """Load a session, let the caller change it, then save it. Nothing is saved if the caller raises."""
+        """Load a session, let the caller change it, then save it. Nothing is saved if the caller raises.
+        A session that the caller emptied, with clear(), is deleted."""
         row = (sessions.c.id == session_id) & (sessions.c.owner == owner)
         with self.lock, self.engine.begin() as db:
             session = db.scalar(select(sessions.c.data).where(row).with_for_update())
             yield session
-            db.execute(update(sessions).where(row).values(data=session))
+            db.execute(update(sessions).where(row).values(data=session) if session else delete(sessions).where(row))
 
     def log_call(self, call):
         with self.engine.begin() as db:

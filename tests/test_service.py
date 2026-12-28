@@ -6,6 +6,7 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,7 +50,7 @@ def api(monkeypatch, tmp_path):
 def start(api, bundle, files=None):
     a = json.loads((BUNDLES / bundle / "form.json").read_text(encoding="utf-8"))["applicant"]
     applicant = {"name": a["name"], "dob": a["dob"], "pin": a["pin"], "permanentPin": a.get("permanent_pin")}
-    r = api.post("/v1/sessions", json={"serviceHint": "DL-INCOME", "applicant": applicant})
+    r = api.post("/v1/sessions", json={"serviceHint": "DL-INCOME", "applicant": applicant, "consent": True})
     assert r.status_code == 201
     upload(api, r.json()["sessionId"], *(files or sorted((BUNDLES / bundle).glob("*.txt"))))
     return r.json()["sessionId"]
@@ -169,8 +170,81 @@ def test_bad_requests_are_refused(api):
     assert send(api, sid, ("a.txt", b"\xff\xd8")).json()["error"]["code"] == "UNSUPPORTED_FILE"
     assert send(api, sid, ("a.txt", b"x" * 50_001)).json()["error"]["code"] == "FILE_TOO_LARGE"
     applicant = {"name": "Pooja Kumari", "dob": "2001-04-12", "pin": "11008"}
-    r = api.post("/v1/sessions", json={"serviceHint": "DL-INCOME", "applicant": applicant})
+    r = api.post("/v1/sessions", json={"serviceHint": "DL-INCOME", "applicant": applicant, "consent": True})
     assert (r.status_code, r.json()["error"]["code"]) == (422, "VALIDATION_ERROR")
+
+
+def test_no_papers_without_consent(api):
+    body = {"serviceHint": "DL-INCOME", "applicant": {"name": "Pooja Kumari", "dob": "2001-04-12", "pin": "110085"}}
+    for consent in ({}, {"consent": False}):
+        assert api.post("/v1/sessions", json={**body, **consent}).status_code == 422
+    assert api.get("/v1/sessions").json() == []
+    assert api.post("/v1/sessions", json={**body, "consent": True}).json()["consentAt"]
+
+    specimen = api.post("/v1/samples/in-order").json()
+    assert specimen["consentAt"] is None
+    r = upload(api, specimen["sessionId"], BUNDLES / "b001" / "aadhaar.txt")
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "CONSENT_NEEDED")
+
+
+def test_an_application_can_be_deleted_at_once(api):
+    sid, other = start(api, "b001"), start(api, "b004")
+    check(api, sid)
+    with workflow.store.edit(sid, "operator") as s:
+        s["thinking"] = True
+    assert api.delete(f"/v1/sessions/{sid}").status_code == 409  # the answer still has to be saved somewhere
+    with workflow.store.edit(sid, "operator") as s:
+        s["thinking"] = False
+    assert api.delete(f"/v1/sessions/{sid}", headers={"X-User": "someone-else"}).status_code == 404
+    assert api.delete(f"/v1/sessions/{sid}").json() == {"deleted": True}
+    assert api.get(f"/v1/sessions/{sid}").status_code == api.delete(f"/v1/sessions/{sid}").status_code == 404
+    assert [r["sessionId"] for r in api.get("/v1/sessions").json()] == [other]
+
+
+def test_old_applications_are_deleted_on_the_day_the_page_shows(api, monkeypatch):
+    today = workflow.now()
+    waiting, filed = start(api, "b001"), start(api, "b001")
+    assert decide(api, filed, check(api, filed)["approvals"][0]["approvalId"]).status_code == 200
+    turn = {"sessionId": filed, "input": {"type": "filed", "filedOn": today.date().isoformat()}}
+    s = api.post("/v1/turn", json=turn).json()
+    shown = {sid: date.fromisoformat(api.get(f"/v1/sessions/{sid}").json()["deleteOn"]) for sid in (waiting, filed)}
+    assert shown[waiting] == today.date() + timedelta(days=7)
+    assert shown[filed] == date.fromisoformat(s["entry"]["dueOn"]) + timedelta(days=7) > shown[waiting]
+
+    def left_on(day):
+        monkeypatch.setattr(workflow, "now", lambda: today.replace(year=day.year, month=day.month, day=day.day))
+        workflow.delete_old()
+        return {r["sessionId"] for r in api.get("/v1/sessions").json()}
+
+    assert left_on(shown[waiting] - timedelta(days=1)) == {waiting, filed}
+    with workflow.store.edit(waiting, "operator") as s:
+        s["state"] = "CHECKING"
+    assert left_on(shown[waiting]) == {waiting, filed}  # never under a check that is still running
+    with workflow.store.edit(waiting, "operator") as s:
+        s["state"] = "AWAITING_DOCS"
+    assert left_on(shown[waiting]) == {filed}
+    assert left_on(shown[filed]) == set()
+
+
+def test_adding_a_paper_starts_the_week_again(api):
+    sid = start(api, "b001")
+    with workflow.store.edit(sid, "operator") as s:
+        s["updatedAt"] = "2026-01-01T10:00:00+05:30"
+    assert api.get(f"/v1/sessions/{sid}").json()["deleteOn"] == "2026-01-08"
+    s = upload(api, sid, BUNDLES / "b001" / "aadhaar.txt").json()
+    assert date.fromisoformat(s["deleteOn"]) == workflow.now().date() + timedelta(days=7)
+
+
+def test_the_running_app_deletes_old_applications_by_itself(api):
+    sid = start(api, "b001")
+    with workflow.store.edit(sid, "operator") as s:
+        s["updatedAt"] = "2026-01-01T10:00:00+05:30"
+    with TestClient(service.app, headers=HEADERS) as restarted:
+        for _ in range(100):
+            if restarted.get(f"/v1/sessions/{sid}").status_code == 404:
+                return
+            time.sleep(0.02)
+    raise AssertionError("still there")
 
 
 def test_aadhaar_number_is_never_stored(api):
@@ -361,6 +435,17 @@ def test_samples_give_the_result_they_show(api, sample, verdict):
     s = api.post(f"/v1/samples/{sample}").json()
     assert len(s["documents"]) == 4
     assert check(api, s["sessionId"])["result"]["verdict"] == verdict
+
+
+def test_specimens_read_ahead_open_without_reading_photos(api, monkeypatch, tmp_path):
+    monkeypatch.setattr(service, "READ_SAMPLES", tmp_path / "samples")
+    service.read_sample.cache_clear()
+    service.save_samples()
+    service.read_sample.cache_clear()
+    monkeypatch.setattr(service, "read_photo", None)  # calling it would fail
+    for sample, verdict in (("in-order", "READY"), ("blurred", "NEEDS_HUMAN")):
+        assert check(api, api.post(f"/v1/samples/{sample}").json()["sessionId"])["result"]["verdict"] == verdict
+    service.read_sample.cache_clear()
 
 
 def test_the_model_reads_a_specimen_only_once(api, monkeypatch):

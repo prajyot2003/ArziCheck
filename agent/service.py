@@ -2,6 +2,7 @@
 
 What happens to an application is in agent/workflow.py, and the assistant is in agent/loop.py.
 """
+import asyncio
 import hmac
 import json
 import os
@@ -30,6 +31,7 @@ from agent.store import tool_calls
 from agent.workflow import ApiError, found, new_id, now
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+READ_SAMPLES = DATA.parent / "var" / "samples"  # what the photos of the specimens say, read while the online image is built
 SAMPLES = {s["id"]: s for s in yaml.safe_load((DATA / "samples.yaml").read_text(encoding="utf-8"))}
 
 MAX_FILES = 8
@@ -63,10 +65,22 @@ def view(session):
         "messages": session.get("messages", []),
         "thinking": session.get("thinking", False),
         "updatedAt": session["updatedAt"],
+        "consentAt": session.get("consentAt"),
+        "deleteOn": workflow.delete_on(session).isoformat(),
     }
 
 
 # --- the API ---
+
+async def delete_old_every_hour():
+    """The online server sleeps when nobody visits. A daily request (deploy.sh) wakes it just after midnight, so this runs then too."""
+    while True:
+        try:
+            await asyncio.to_thread(workflow.delete_old)
+        except Exception as e:  # the database may be away for a moment: the next hour tries again
+            workflow.log.error("deleting old applications failed: %s", type(e).__name__)
+        await asyncio.sleep(3600)
+
 
 @asynccontextmanager
 async def lifespan(app):
@@ -82,7 +96,9 @@ async def lifespan(app):
                 s["thinking"] = False
                 if s.get("entry"):
                     s["entry"]["sheet"] = "waiting"
+    deleting = asyncio.create_task(delete_old_every_hour())
     yield
+    deleting.cancel()
 
 
 def only_the_web_server(request: Request):
@@ -126,6 +142,7 @@ class Applicant(BaseModel):
 class NewSession(BaseModel):
     serviceHint: Literal["DL-INCOME"]  # DL-DOMICILE has a rule card, but its screens are not built yet
     applicant: Applicant
+    consent: Literal[True]  # the operator read the notice to the customer, and the customer agreed
 
 
 class CheckInput(BaseModel):
@@ -159,17 +176,17 @@ def health():
     return {"ok": True}
 
 
-def add_session(owner, service_id, applicant, documents=()):
+def add_session(owner, service_id, applicant, documents=(), consent_at=None):
     session = {"sessionId": new_id("ses"), "owner": owner, "serviceId": service_id, "state": "AWAITING_DOCS", "runId": None,
                "applicant": applicant.model_dump(mode="json"), "documents": list(documents), "progress": None,
-               "approvals": [], "result": None, "error": None, "entry": None, "messages": [], "thinking": False, "updatedAt": now().isoformat(timespec="seconds")}
+               "approvals": [], "result": None, "error": None, "entry": None, "messages": [], "thinking": False, "consentAt": consent_at, "updatedAt": now().isoformat(timespec="seconds")}
     workflow.store.add(session)
     return view(session)
 
 
 @app.post("/v1/sessions", status_code=201)
 def create_session(body: NewSession, user: User):
-    return add_session(user, body.serviceHint, body.applicant)
+    return add_session(user, body.serviceHint, body.applicant, consent_at=now().isoformat(timespec="seconds"))
 
 
 @app.get("/v1/sessions")
@@ -191,11 +208,21 @@ def samples():
 
 @cache  # the photos never change, so each is read once per start
 def read_sample(sample_id):
+    saved = READ_SAMPLES / f"{sample_id}.json"
+    if saved.exists():
+        return json.loads(saved.read_text(encoding="utf-8"))
     documents = []
     for path in sorted(p for pattern in SAMPLES[sample_id]["photos"] for p in DATA.glob(pattern)):
         with path.open("rb") as f:
             documents.append({**to_document(path.name, f), "specimen": True})
     return documents
+
+
+def save_samples():
+    """Read every specimen now. The Dockerfile calls this, because four photos took the small online server up to 50 seconds."""
+    READ_SAMPLES.mkdir(parents=True, exist_ok=True)
+    for sample_id in SAMPLES:
+        (READ_SAMPLES / f"{sample_id}.json").write_text(json.dumps(read_sample(sample_id), ensure_ascii=False), encoding="utf-8")
 
 
 @app.post("/v1/samples/{sample_id}", status_code=201)
@@ -212,6 +239,12 @@ def open_sample(sample_id: str, user: User):
 @app.get("/v1/sessions/{session_id}")
 def get_session(session_id: str, user: User):
     return view(found(workflow.store.get(session_id, user)))
+
+
+@app.delete("/v1/sessions/{session_id}")
+def delete_session(session_id: str, user: User):
+    workflow.delete_application(session_id, user)
+    return {"deleted": True}
 
 
 def to_document(filename, file):
@@ -247,7 +280,9 @@ def to_document(filename, file):
 def add_documents(session_id: str, files: list[UploadFile], user: User):
     if len(files) > MAX_FILES:
         raise ApiError(413, "TOO_MANY_FILES", f"An application can have at most {MAX_FILES} documents.")
-    workflow.refuse_if_approved(found(workflow.store.get(session_id, user)))  # before spending time on photos
+    session = found(workflow.store.get(session_id, user))
+    workflow.refuse_without_consent(session)
+    workflow.refuse_if_approved(session)  # before spending time on photos
     new = [to_document(f.filename, f.file) for f in files]
     with workflow.store.edit(session_id, user) as s:
         workflow.reopen(found(s))
