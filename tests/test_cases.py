@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import agent.check
-from agent.extract import drop_unprinted, mask_aadhaar
+from agent.extract import correct, mask_aadhaar
 from tests.specimen_reader import read_specimen
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -14,9 +14,9 @@ CASES = [c for c in json.loads((ROOT / "evals" / "cases.json").read_text(encodin
 
 
 def read(text):
-    """What extract_fields does around the model: hide long numbers first, then drop anything that isn't printed."""
+    """What extract_fields does around the model: hide long numbers first, then undo what isn't printed."""
     text = mask_aadhaar(text)
-    return drop_unprinted(read_specimen(text), text)
+    return correct(read_specimen(text), text)
 
 
 # A case with a known_gap has the right label but the checker can't get there yet. strict: once the gap is closed the test

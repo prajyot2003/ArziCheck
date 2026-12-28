@@ -92,6 +92,13 @@ app.delete("/api/sheet", notInDemo, (req, res) => toAgent(req, res, "DELETE", "/
 app.get("/api/usage", adminOnly, (req, res) => toAgent(req, res, "GET", "/v1/usage"));
 app.use("/api", (req, res) => sendError(res, 404, "NOT_FOUND", "No such API path."));
 
+// A request that can't be read, such as broken JSON. Express would answer with a page that shows where the code is.
+app.use("/api", (e, req, res, next) => {
+  if (res.headersSent) return next(e);
+  if (!e.status) console.error(e);
+  sendError(res, e.status ?? 500, e.status ? "VALIDATION_ERROR" : "INTERNAL", e.status === 413 ? "This text is too long." : "This request could not be read. Reload the page, then try again.");
+});
+
 app.use(express.static(fileURLToPath(new URL("dist", import.meta.url))));
 
 // Open the door only once the agent is ready, so the first visitor doesn't meet an error.

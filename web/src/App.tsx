@@ -67,6 +67,7 @@ export default function App() {
       setMe(m);
       setError(null);
       if (!m.user) { setSession(null); setRows(null); }
+      else if (window.location.search.includes("signin=")) window.history.replaceState(null, "", "/" + window.location.hash); // that problem is over
     }), setError);
   }
 
@@ -85,9 +86,9 @@ export default function App() {
         setBusy(false);
         if (address() !== to) return; // they have moved on meanwhile
       }
-      turnPage(shown.current.id, to, () => { setId(to); setSession(next); setError(null); window.scrollTo(0, 0); });
+      turnPage(shown.current.id, to, () => { setId(to); setSession(next); setError(problem); window.scrollTo(0, 0); });
       if (problem) failed(problem);
-      if (!to) api<Row[]>("GET", "/applications").then(setRows, failed); // the list from last time shows until this arrives
+      if (!to.startsWith("ses_")) api<Row[]>("GET", "/applications").then(setRows, failed); // the list from last time shows until this arrives
     }
     follow();
     window.addEventListener("hashchange", follow);
@@ -145,7 +146,7 @@ export default function App() {
           <Usage />
         ) : session && session.sessionId === id ? (
           <Application key={session.sessionId} session={session} demo={demo} busy={busy || session.thinking} run={run} />
-        ) : id ? (
+        ) : id.startsWith("ses_") ? (
           <p>{error ? <a href="#">Back to applications</a> : "Loading..."}</p>
         ) : (
           <Desk demo={demo} busy={busy} rows={rows} open={open} />

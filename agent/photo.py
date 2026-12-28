@@ -5,6 +5,7 @@ It reads English print. Hindi and handwriting come out as [unreadable].
 """
 import os
 import re
+import threading
 from functools import cache
 from io import BytesIO
 from statistics import median
@@ -12,6 +13,10 @@ from statistics import median
 from PIL import Image, ImageOps
 
 SURE = 0.8  # Below this the recogniser is often wrong. Blur tests on specimens: clear text scores 0.95+, misread text 0.5 to 0.75.
+
+# Reading a phone photo takes about 600 MB for two seconds, and four at once stopped the 2 GB container.
+# ponytail: one line for everyone, let two in at a time on a bigger machine if uploads become slow.
+one_at_a_time = threading.Lock()
 
 
 class UnreadablePhoto(Exception):
@@ -22,22 +27,49 @@ class UnreadablePhoto(Exception):
 def recogniser():
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # onnxruntime, which RapidOCR uses, otherwise reports usage events to Microsoft
     from rapidocr import RapidOCR  # slow to import, so only when the first photo arrives
-    return RapidOCR(params={"Global.log_level": "error"})
+    return RapidOCR(params={"Global.log_level": "error", "Global.return_word_box": True})
 
 
 def read_photo(data):
     """Photo bytes to text, row by row. Raises UnreadablePhoto instead of returning a guess."""
+    with one_at_a_time:
+        found = recognise(data)
+    pieces = list(zip(found.boxes, found.txts, found.scores)) if found.txts else []
+    if len(pieces) < 3 or sum(score >= SURE for *_, score in pieces) < len(pieces) / 2:
+        raise UnreadablePhoto("most of the text could not be read. Take it again in good light, flat and in focus")
+    return rows(pieces)
+
+
+def way_up(lines):
+    """The turn that puts a sideways or upside-down photo upright, or None. Phones often save the wrong rotation.
+
+    The recogniser reads each line whichever way it runs, but rows() needs them level: otherwise the parts of an Aadhaar
+    number end up in the wrong order or on different rows, and are not hidden.
+    """
+    across = down = 0
+    for line in lines:
+        boxes = [box for _, _, box in line if box is not None]
+        if len(boxes) > 1:  # from the first word of the line to its last, top left corners
+            across += boxes[-1][0][0] - boxes[0][0][0]
+            down += boxes[-1][0][1] - boxes[0][0][1]
+    if abs(across) >= abs(down):
+        return Image.Transpose.ROTATE_180 if across < 0 else None
+    return Image.Transpose.ROTATE_90 if down > 0 else Image.Transpose.ROTATE_270
+
+
+def recognise(data):
     try:
         image = Image.open(BytesIO(data), formats=["JPEG", "PNG"])
         image = ImageOps.exif_transpose(image).convert("RGB")  # phones store the rotation separately
     except (OSError, ValueError, Image.DecompressionBombError):
         raise UnreadablePhoto("this is not a JPG or PNG photo that can be opened") from None
     image.thumbnail((2500, 2500))
+    if min(image.size) < 32:  # the recogniser fails on a strip like this
+        raise UnreadablePhoto("it is too small to read. Take it again with the whole paper in view")
     found = recogniser()(image)
-    pieces = list(zip(found.boxes, found.txts, found.scores)) if found.txts else []
-    if len(pieces) < 3 or sum(score >= SURE for *_, score in pieces) < len(pieces) / 2:
-        raise UnreadablePhoto("most of the text could not be read. Take it again in good light, flat and in focus")
-    return rows(pieces)
+    if turn := way_up(found.word_results if found.txts else ()):
+        found = recogniser()(image.transpose(turn))
+    return found
 
 
 def rows(pieces):
@@ -55,6 +87,22 @@ def rows(pieces):
         lines[-1].append((x, text))
         last_y = y
     return "\n".join("   ".join(text for _, text in sorted(line)) for line in lines)
+
+
+def hide_number_rows(text):
+    """Hide a row that is nothing but a long number, even when a part of it was misread, unreadable or far from the rest.
+
+    mask_aadhaar() has already hidden the numbers that were read well. This is for what it can't know as a number.
+    """
+    def hide(match):
+        row = match.group()
+        shape = re.sub(r"[\s-]", "", row.replace("[unreadable]", "????"))
+        other = re.sub(r"[\dX*?]", "", shape)
+        # An Aadhaar number has 12 digits. Two amounts side by side have fewer, or a comma or point in each.
+        if len(shape) < 11 or len(other) > 1 or not re.search(r"\d", shape):
+            return row
+        return f"XXXX XXXX {shape[-4:] if shape[-4:].isdigit() else 'XXXX'}"
+    return re.sub(r"^.+$", hide, text, flags=re.MULTILINE)
 
 
 def is_unmasked_aadhaar(masked_text):

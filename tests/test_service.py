@@ -1,7 +1,11 @@
 """The API from start to approval, with the model replaced by tests/specimen_reader.py."""
+import io
 import json
 import logging
 import os
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,12 +13,13 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from openai import OpenAIError
+from PIL import Image, ImageDraw, ImageFont
 from pydantic import ValidationError
 
-from agent import extract, service, workflow
-from agent.extract import DocFields, drop_unprinted, mask_aadhaar
+from agent import extract, photo, service, workflow
+from agent.extract import KIND_WORDS, DocFields, drop_unprinted, mask_aadhaar, printed_kind
 from agent.logs import Redacted
-from agent.photo import read_photo
+from agent.photo import UnreadablePhoto, hide_number_rows, read_photo
 from agent.store import Store, meta
 from tests.specimen_reader import read_specimen
 
@@ -203,6 +208,81 @@ def test_misread_aadhaar_numbers_are_hidden_too():
     assert mask_aadhaar("- 110085\n1234 5678 9012").startswith("- 110085")
 
 
+def photo_of(rows, turn=0):
+    page = Image.new("RGB", (1000, 120 + 90 * len(rows)), "white")
+    for n, row in enumerate(rows):
+        ImageDraw.Draw(page).text((80, 60 + 90 * n), row, fill="black", font=ImageFont.load_default(44))
+    out = io.BytesIO()
+    page.rotate(turn, expand=True).save(out, "JPEG")
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("turn", [0, 90, 180, 270])
+def test_a_number_is_hidden_whichever_way_the_photo_is_turned(api, monkeypatch, turn):
+    monkeypatch.setattr(service, "read_photo", read_photo)
+    sid = start(api, "b001")
+    card = photo_of(["Pooja Kumari", "Date of Birth: 12/04/2001", "FEMALE", "1234        5678        9012"], turn)
+    assert send(api, sid, ("card.jpg", card)).json()["documents"][-1]["numberHidden"] is True
+    rows = workflow.store.get(sid, "operator")["documents"][-1]["text"].splitlines()
+    assert (rows[0], rows[-1]) == ("Pooja Kumari", "XXXX XXXX 9012")
+
+
+def test_a_row_that_is_only_a_misread_number_is_hidden():
+    for row in ("0922   27291   2150", "0864   4412   2 2150", "0807   X XXXX 2150", "[unreadable]   4412   2150", "1234. 5678   2150"):
+        assert hide_number_rows(row) == "XXXX XXXX 2150", row
+    assert hide_number_rows("FEMALE\n0922   [unreadable]   [unreadable]") == "FEMALE\nXXXX XXXX XXXX"
+    for row in ("110035", "11/07/2007", "Delhi - 110035", "22000   22000", "22,000.00   22,000.00", "01/11/2026   30/11/2026",
+                "Gross Earnings   22000   Deductions   1800", "[unreadable]   [unreadable]   [unreadable]", "XXXX XXXX 6630"):
+        assert hide_number_rows(row) == row
+
+
+def test_a_thin_strip_is_not_a_paper():
+    with pytest.raises(UnreadablePhoto, match="too small"):
+        out = io.BytesIO()
+        Image.new("RGB", (3000, 2)).save(out, "PNG")
+        read_photo(out.getvalue())
+
+
+def test_photos_are_read_one_at_a_time(monkeypatch):
+    """Four phone photos at once used more memory than the live server has."""
+    at_once, most = [], []
+
+    def recognise(data):
+        at_once.append(data)
+        most.append(len(at_once))
+        time.sleep(0.02)
+        at_once.pop()
+        return SimpleNamespace(txts=())
+
+    monkeypatch.setattr(photo, "recognise", recognise)
+    with ThreadPoolExecutor(4) as people:
+        for reading in [people.submit(read_photo, b"") for _ in range(4)]:
+            assert isinstance(reading.exception(), UnreadablePhoto)
+    assert most == [1, 1, 1, 1]
+
+
+def test_photos_an_iphone_takes_on_the_page_all_have_one_name(api, monkeypatch):
+    monkeypatch.setattr(service, "read_photo", lambda data: "Pooja Kumari")
+    sid = start(api, "b001", [BUNDLES / "b001" / "aadhaar.txt"])
+    for _ in range(3):
+        s = send(api, sid, ("image.jpg", b"")).json()
+    assert [d["file"] for d in s["documents"]] == ["aadhaar.txt", "image.jpg", "image 2.jpg", "image 3.jpg"]
+    s = send(api, sid, ("aadhaar.txt", b"a corrected copy"), ("आधार कार्ड.jpg", b"")).json()  # and a Hindi name stays as it is
+    assert [d["file"] for d in s["documents"]] == ["image.jpg", "image 2.jpg", "image 3.jpg", "aadhaar.txt", "आधार कार्ड.jpg"]
+
+
+def test_a_fault_in_the_app_is_not_called_offline(api, monkeypatch):
+    def broken(data):
+        raise RuntimeError("Pooja Kumari")
+
+    sid = start(api, "b001")
+    monkeypatch.setattr(service, "read_photo", broken)
+    with TestClient(service.app, headers={**HEADERS, "X-Request-Id": "req_1"}, raise_server_exceptions=False) as client:
+        r = send(client, sid, ("a.jpg", b""))
+    assert (r.status_code, r.json()["error"]["code"], r.json()["error"]["requestId"]) == (500, "INTERNAL", "req_1")
+    assert "Pooja" not in r.text
+
+
 def test_values_the_model_made_up_are_dropped():
     fields = read_specimen((BUNDLES / "b001" / "salary_slip.txt").read_text(encoding="utf-8"))
     smudged = "Pay Slip\nEmployee Name : Pooja Kumari\nGross Earnings   [unreadable]"
@@ -210,6 +290,55 @@ def test_values_the_model_made_up_are_dropped():
     assert drop_unprinted(fields.model_copy(), "Pooja Kumari Gross Rs. 22,000").monthly_income == 22000
     assert drop_unprinted(fields.model_copy(), "Puja Kumari Gross Rs. 22,000").name is None
     assert drop_unprinted(fields.model_copy(), "Surname\nKUMARI\nGiven Name\nPOOJA").name == "Pooja Kumari"
+
+
+FILE_KINDS = {"college_certificate": "school_certificate", "income_tax_return": "other_income_document"}
+
+
+def test_the_right_document_type_is_kept_for_every_specimen():
+    for path in BUNDLES.glob("*/*.txt"):
+        stem = re.sub(r"_(\d+|father|november|october)$", "", path.stem)  # salary_slip_father, electricity_bill_2022
+        kind = FILE_KINDS.get(stem, stem)
+        assert kind in KIND_WORDS, path
+        assert printed_kind(kind, mask_aadhaar(path.read_text(encoding="utf-8"))) == kind, path
+
+
+@pytest.mark.parametrize("path", sorted(PHOTOS.glob("b0*/aadhaar.jpg")), ids=lambda p: p.parent.name)
+def test_an_aadhaar_photo_is_known_by_its_number_whatever_the_model_says(path):
+    text = mask_aadhaar(read_photo_once(path.read_bytes()))
+    assert "aadha" not in text.lower() and "आधार" not in text  # its heading is in Hindi, which the photo reader can't read
+    assert {printed_kind(kind, text) for kind in [*KIND_WORDS, "other"]} == {"aadhaar"}
+
+
+def test_a_number_alone_does_not_make_a_paper_an_aadhaar():
+    assert printed_kind("bank_passbook", "SPECIMEN BANK\nDate of Birth: 12/04/2001\nXXXX XXXX 1234") == "bank_passbook"
+    assert printed_kind("salary_slip", "[unreadable]\nXXXX XXXX 1234") == "other"
+    assert printed_kind("self_declaration", "SELF DECLARATION\nDate of Birth: 12/04/2001\nAadhaar No. XXXX XXXX 1234") == "self_declaration"
+
+
+def test_a_photo_the_model_takes_for_another_paper(api, monkeypatch):
+    """What the live model did on 28 December: it called the Aadhaar photo a self-declaration."""
+    def read(text, log_call):
+        fields = read_specimen(text)
+        return fields.model_copy(update={"doc_type": "self_declaration", "signed": True}) if fields.doc_type == "aadhaar" else fields
+
+    monkeypatch.setattr(workflow, "extract_fields", read)  # its wrong answer is saved, as it was before this was corrected
+    for _ in range(2):
+        s = check(api, api.post("/v1/samples/in-order").json()["sessionId"])
+        assert s["result"]["verdict"] == "READY" and {i["status"] for i in s["result"]["items"]} == {"ok"}
+
+
+def test_a_photo_without_a_readable_heading_goes_to_a_person(api, monkeypatch):
+    monkeypatch.setattr(service, "read_photo", lambda data: "[unreadable]\nPooja Kumari\nDelhi - 110085\nRs. 900")
+    monkeypatch.setattr(workflow, "extract_fields", lambda text, log_call: extract.correct(
+        read_specimen(text).model_copy(update={"doc_type": "electricity_bill"} if "900" in text else {}), text))
+    texts = [p for p in sorted((BUNDLES / "b001").glob("*.txt")) if p.stem != "electricity_bill"]
+    sid = start(api, "b001", texts)
+    send(api, sid, ("bill.jpg", b""))
+    s = check(api, sid)
+    d = next(d for d in s["documents"] if d["file"] == "bill.jpg")
+    assert d["status"] == "unreadable" and "what kind of paper" in d["problem"]
+    assert s["result"]["verdict"] == "NEEDS_HUMAN" and s["approvals"] == []
 
 
 def test_nobody_can_open_another_users_application(api):
