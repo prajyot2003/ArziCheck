@@ -156,7 +156,7 @@ Photos are read one at a time, because four phone photos at once need more than 
 - **Delete now** removes it at once, for example when the customer changes their mind.
 - Deleting removes the name, date of birth, PIN codes, everything read from the papers, the result and the questions to the assistant. What stays is the row in the operator's own Google Sheet, and the log of model and tool calls, which holds nothing personal.
 
-`web/privacy.html` tells visitors all this. When you change what is stored, who gets it or for how long, change that page and the notice in `web/src/New.tsx` too.
+`web/privacy.html` tells visitors all this. When you change what is stored, who gets it or for how long, change that page, the foot of `web/index.html` and the notice in `web/src/New.tsx` too.
 
 This follows the ideas of India's Digital Personal Data Protection Act, 2023. It is a design choice, not legal advice.
 

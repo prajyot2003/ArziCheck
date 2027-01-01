@@ -48,6 +48,11 @@ With Google sign-in on, operators see **Connect Google Sheets** on their list of
 
 The app asks for one permission, `drive.file`: it can make a sheet and change that sheet, and can't see the operator's other files. Google counts this as a [non-sensitive permission](https://developers.google.com/workspace/sheets/api/scopes), which needs no review of how the app uses it. `deploy.sh` turns on the Sheets API.
 
+Everything works without Google's brand check. Until you pass it, the permission screen shows the address of your site instead of the name ArziCheck. To pass it:
+
+- In [Search Console](https://search.google.com/search-console) add your site as a **URL prefix**, with the Google account that owns the Cloud project, and choose **HTML tag**. Put the tag in `web/index.html` in place of the one there, release, and press **Verify**. Leave the tag in, or the proof is lost.
+- Wait 24 hours, then ask for the check again under **Branding**.
+
 The permission is stored encrypted with a key made from `GOOGLE_CLIENT_SECRET`. If you change that secret, every operator has to connect once more.
 
 ## Before a real customer's papers
