@@ -164,7 +164,11 @@ main > .error { margin-bottom: 24px; }
 .rules dt { font-weight: 650; }
 .rules dd { color: var(--soft); }
 .close { min-height: min(100svh, 800px); }
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; padding: 28px max(24px, var(--side)); color: var(--soft); font-size: 15px; }
+#root { min-height: 60svh; }
+#root:has(header, .new) + footer { display: none; } /* signed in */
+footer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 32px 48px; padding: 48px max(24px, var(--side)); color: var(--soft); font-size: 15px; }
+footer h2 { margin-bottom: 8px; color: var(--ink); font-size: 18px; }
+footer p + p { margin-top: 8px; }
 
 /* the story of a photo. Without scroll-driven animation it rests on its last frame. */
 .landing > .story { padding-block: 0; color: var(--paper); background: #2a3027; }

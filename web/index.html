@@ -4,11 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Checks the papers for a Delhi income certificate before they are filed." />
+    <meta name="google-site-verification" content="0dIGkeGrYHLZYof5NgIgaxbmIDRyn8Xxk7xSaw7cYgI" />
     <meta name="theme-color" content="#f5f6f2" />
     <title>ArziCheck</title>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Here and not in React, because Google's checker reads the page before the app has started. -->
+    <footer>
+      <section>
+        <h2>What ArziCheck does</h2>
+        <p>ArziCheck helps operators at Common Service Centres and cyber cafés check the papers for a Delhi income certificate. It reads them, lists what is missing or doesn't match, and shows how to fix it. A person approves the result and files the application on e-District.</p>
+        <p>You can read this page and try the demo without an account.</p>
+      </section>
+      <section>
+        <h2>Why it asks for a Google account</h2>
+        <p>ArziCheck uses your email address to check that you are allowed in and to keep your applications apart from other people's. If you connect Google Sheets, it makes one sheet for your register and can't see your other files.</p>
+        <p>Nothing from your Google account is sold, used for advertising or sent to the AI model.</p>
+      </section>
+      <section>
+        <h2>Privacy</h2>
+        <p>An application is deleted 7 days after its last change or, once it is filed, 7 days after the certificate is due. Read the <a href="/privacy.html">privacy policy</a>.</p>
+        <p>ArziCheck is not a government service.</p>
+      </section>
+    </footer>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
