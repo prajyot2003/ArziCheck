@@ -70,14 +70,14 @@ export default function New({ busy, open }: Props) {
               <legend><h1>Read this to the customer</h1></legend>
               <blockquote lang="hi">
                 आपके आवेदन की जाँच ArziCheck से होगी, ताकि ग़लती जमा करने से पहले पकड़ी जाए। इसके लिए आपका नाम, जन्मतिथि, PIN कोड और काग़ज़ों में लिखी बातें कुछ दिन रखी जाएँगी।
-                फ़ोटो नहीं रखी जाती और आधार नंबर छिपा दिया जाता है। बाकी लिखा हुआ भारत के बाहर की एक AI सेवा पढ़ती है।
+                फ़ोटो और PDF नहीं रखी जातीं और आधार नंबर छिपा दिया जाता है। बाकी लिखा हुआ भारत के बाहर की एक AI सेवा पढ़ती है।
                 7 दिन तक कोई काम न हो, तो सब कुछ मिटा दिया जाता है। आवेदन जमा हो जाए, तो प्रमाणपत्र की तय तारीख़ के 7 दिन बाद मिटता है। आप कहें, तो तुरंत मिटा दिया जाएगा।
                 सिर्फ़ आपका नाम और तारीख़ें दुकान के अपने रजिस्टर में रह सकती हैं। क्या आप सहमत हैं?
               </blockquote>
               <details>
                 <summary>In English</summary>
                 <p>Your application will be checked with ArziCheck, so that mistakes are found before it is filed. For this, your name, date of birth, PIN code and what your papers say are kept for a few days.
-                  Photos are not kept, and the Aadhaar number is hidden. The rest of the text is read by an AI service outside India.
+                  Photos and PDFs are not kept, and the Aadhaar number is hidden. The rest of the text is read by an AI service outside India.
                   If nothing happens for 7 days, everything is deleted. Once the application is filed, it is deleted 7 days after the certificate is due. If you ask, it is deleted at once.
                   Only your name and the dates may stay in the shop's own register. Do you agree?</p>
               </details>

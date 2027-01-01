@@ -65,6 +65,8 @@ def mask_aadhaar(text):
 
 
 def hide_long_numbers(text):
+    # The enrolment number on an Aadhaar letter stands for the Aadhaar number, so nothing of it is kept.
+    text = re.sub(r"(?<!\d)\d{4} ?/ ?\d{5} ?/ ?\d{5}(?!\d)", "XXXX/XXXXX/XXXXX", text)
     # First the numbers that stand on one row, then those split over rows. Otherwise a year alone on the row above an Aadhaar
     # number, as in "Year of Birth : 1996", counts as its first 4 digits and is hidden too.
     for gap in (r"[^\S\n]|-", r"\s|-"):

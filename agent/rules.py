@@ -52,26 +52,33 @@ def rupees(n):
 
 # --- an Aadhaar card photographed one side at a time: the name and date of birth are on the front, the address on the back ---
 
+def agree(a, b):
+    """Two parts of what may be one paper don't contradict each other."""
+    return (all(not a[k] or not b[k] or a[k] == b[k] for k in ("dob", "pin_code", "monthly_income", "declared_annual_income"))
+            and (not a["name"] or not b["name"] or norm_name(a["name"]) == norm_name(b["name"])))
+
+
 def same_card(a, b):
-    """Two Aadhaar papers that show the same number and don't contradict each other."""
-    def agree(x, y):
-        return not x or not y or x == y
-    return (a["doc_type"] == b["doc_type"] == "aadhaar" and bool({*a.get("number_ends", ())} & {*b.get("number_ends", ())})
-            and agree(norm_name(a["name"] or ""), norm_name(b["name"] or ""))
-            and agree(a["dob"], b["dob"]) and agree(a["pin_code"], b["pin_code"]))
+    """Two Aadhaar papers that show the same number."""
+    return a["doc_type"] == b["doc_type"] == "aadhaar" and bool({*a.get("number_ends", ())} & {*b.get("number_ends", ())}) and agree(a, b)
+
+
+def next_page(a, b):
+    """Two pages in a row in one PDF with the same kind of paper, such as a rent agreement. An Aadhaar card has its number to go by."""
+    return bool(a.get("pdf")) and a["pdf"] == b.get("pdf") and a["doc_type"] == b["doc_type"] != "aadhaar" and agree(a, b)
 
 
 def join_sides(docs):
-    """Make one paper of the two sides of a card, so that neither photo is asked for what is printed on the other side."""
+    """Make one paper of the two sides of a card, or of its pages, so that neither is asked for what is printed on the other."""
     out = []
     for d in docs:
-        n = next((n for n, other in enumerate(out) if same_card(other, d)), None)
+        n = next((n for n, other in enumerate(out) if same_card(other, d) or other is out[-1] and next_page(other, d)), None)
         if n is None:
             out.append(d)
             continue
         a = out[n]
         out[n] = {k: a[k] or d[k] for k in a} | {
-            "file": f"{a['file']} + {d['file']}",
+            "file": f"{a['file']} + {d['file'].removeprefix(a['pdf'] + ' ') if a.get('pdf') else d['file']}",
             "number_ends": [*a["number_ends"], *d["number_ends"]],
             "doc_date": min(filter(None, (a["doc_date"], d["doc_date"])), default=None),
             # A copy counts as attested only if both sides of it do.
