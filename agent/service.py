@@ -1,6 +1,7 @@
 """The agent's private API. Only the web server calls it, and it says which signed-in user is asking.
 
-What happens to an application is in agent/workflow.py, and the assistant is in agent/loop.py.
+What happens to an application is in agent/workflow.py, and the assistant is in agent/loop.py. Questions that are not about
+one application are answered from the official pages in agent/official.py.
 """
 import asyncio
 import hmac
@@ -22,7 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, PastDate
 
-from agent import loop, sheets, workflow
+from agent import loop, official, sheets, workflow
 from agent.extract import mask_aadhaar
 from agent.logs import redact_server_logs
 from agent.photo import UnreadablePhoto, hide_number_rows, is_unmasked_aadhaar, number_ends, pdf_pages, read_photo
@@ -353,6 +354,25 @@ def turn(body: Turn, background: BackgroundTasks, user: User, x_request_id: Anno
             s["entry"]["sheet"] = "saving"
             background.add_task(workflow.sync_sheet, user)
         return view(s)
+
+
+# --- questions about certificates, answered from the official pages ---
+
+class Said(BaseModel):
+    role: Literal["operator", "agent"]
+    text: Annotated[str, Field(max_length=4000)]
+
+
+class Question(BaseModel):
+    text: Annotated[str, Field(max_length=1000, pattern=r"\S")]
+    earlier: Annotated[list[Said], Field(max_length=4)] = []  # the browser keeps the conversation. The server saves none of it
+
+
+@app.post("/v1/ask")
+def ask_about_certificates(body: Question, user: User, x_request_id: Annotated[str | None, Header()] = None):
+    run = {"run_id": new_id("ask"), "request_id": x_request_id}
+    return {"role": "agent", "at": now().isoformat(timespec="seconds"),
+            **official.answer(body.text, [m.model_dump() for m in body.earlier], lambda call: workflow.store.log_call({**call, **run}))}
 
 
 # --- the operator's Google Sheet ---

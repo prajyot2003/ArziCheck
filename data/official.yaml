@@ -1,0 +1,358 @@
+# What the official pages say, for the "Ask about certificates" chat (agent/official.py). One note holds one fact or one list.
+#
+# Written by hand in our own words, because all three sites ask for permission before their text is copied. Each page was read
+# on the day in read_on. To update a page: open its url, correct its notes, change read_on, then run: python -m evals.questions
+#
+# Two pages can disagree. Keep both notes and give them the same word in disagrees: the search then always returns them together,
+# so the chat can show both. Never write a fact here that is not on the page.
+# The service list on e-District prints its time limits as bare numbers. They are read as days.
+- title: Service list
+  site: e-District Delhi
+  url: https://edistrict.delhigovt.nic.in/Public/Services?q=sfdtu2QBQjJs7vCjSi1Fhg==
+  read_on: 2027-01-01
+  notes:
+    - about: "Income Certificate: time limit"
+      disagrees: income-time
+      text: The e-District service list gives 21 days for an income certificate. Time spent on field verification, or on checking papers from another state, is not counted.
+    - about: "Domicile (residence) Certificate: time limit"
+      disagrees: domicile-time
+      text: The e-District service list gives 21 days for a domicile certificate. Time spent on field verification, or on checking papers from another state, is not counted.
+    - about: "OBC Certificate: time limit"
+      disagrees: obc-time
+      text: The e-District service list gives 60 days for an OBC caste certificate. Time spent on field verification, or on checking papers from another state, is not counted.
+    - about: "Non-creamy layer (NCL) certificate for OBC: time limit"
+      text: The e-District service list gives 21 days for a non-creamy layer certificate. Time spent on field verification is not counted.
+    - about: "EWS (economically weaker section) income and asset certificate: time limit"
+      text: The e-District service list has this service, from the Revenue Department, with a time limit of 21 days. Time spent on field verification is not counted.
+    - about: "SC and ST Certificate: time limit"
+      disagrees: sc-time
+      text: The e-District service list gives 60 days for an SC certificate and 60 days for an ST certificate. Time spent on field verification, or on checking papers from another state, is not counted.
+    - about: "Surviving Member Certificate: time limit"
+      disagrees: surviving-time
+      text: The e-District service list gives 21 days for a surviving member certificate. Time spent on field verification is not counted.
+    - about: "Marriage registration: time limit"
+      disagrees: marriage-time
+      text: The e-District service list gives 7 days for the registration of a marriage and 60 days for the solemnisation of a marriage.
+    - about: "Solvency Certificate: time limit"
+      disagrees: solvency-time
+      text: The e-District service list gives 21 days for a solvency certificate.
+    - about: "Lal Dora Certificate: time limit"
+      text: The e-District service list gives 21 days for a Lal Dora certificate.
+    - about: "Delayed birth or death registration order: time limit"
+      text: The e-District service list gives 30 days for a delayed birth order and 30 days for a delayed death order.
+    - about: "Identity card for a person with a disability: time limit"
+      disagrees: disability-time
+      text: The e-District service list gives 60 days for the permanent identity card of a person with a disability.
+    - about: "Land services: time limits"
+      text: The e-District service list gives 45 days for a mutation, 21 days for a Record of Rights (ROR) and 14 days for a land status report.
+
+- title: New user registration
+  site: e-District Delhi
+  url: https://edistrict.delhigovt.nic.in/in/en/Account/Register.html
+  read_on: 2027-01-01
+  notes:
+    - about: "Registering on e-District (new account)"
+      text: A working mobile number is required to register online. An access code and a password come to that number, and they must be entered on the website within 72 hours, or the registration lapses and has to be filled in again. Wrong information gets the registration cancelled.
+    - about: "Applying without an Aadhaar number"
+      text: A person who has no Aadhaar number can't register online. They apply at a counter of the Tehsil or Sub-Division office.
+
+- title: Track your application
+  site: e-District Delhi
+  url: https://edistrict.delhigovt.nic.in/Public/TrackApplication
+  read_on: 2027-01-01
+  notes:
+    - about: "Checking the status of an application"
+      text: The Track Your Application page on e-District asks for the department, the service, the application number and the applicant's name, written as on the application form.
+
+- title: Print or download a certificate
+  site: e-District Delhi
+  url: https://edistrict.delhigovt.nic.in/Public/DownloadVerifyCertificate
+  read_on: 2027-01-01
+  notes:
+    - about: "Downloading or printing an issued certificate"
+      text: The download page on e-District asks for the department, the service, the application or certificate number and the applicant's date of birth.
+
+- title: Verify a certificate
+  site: e-District Delhi
+  url: https://edistrict.delhigovt.nic.in/Public/VerifyCertificate
+  read_on: 2027-01-01
+  notes:
+    - about: "Verifying that a certificate is genuine"
+      text: The verification page on e-District asks for the department, the service, the application or certificate number and the applicant's name as printed on the certificate.
+
+- title: Register a grievance
+  site: e-District Delhi
+  url: https://edistrict.delhigovt.nic.in/in/en/Public/RegisterGrievances.html
+  read_on: 2027-01-01
+  notes:
+    - about: "Complaints and grievances: a late application, a certificate not received, or trouble with the website"
+      text: For a technical problem with applying online, fill in the grievance form on e-District. It asks for the name, mobile number and email address, and confirms both with an OTP. For a delay in processing or a certificate that was not delivered, e-mail or call the Sub-Division office. Complaints can also go to the Public Grievance Management System at pgms.delhi.gov.in, or to the Lieutenant Governor's Listening Post.
+
+- title: Contact details
+  site: e-District Delhi
+  url: https://edistrict.delhigovt.nic.in/in/en/Public/ContactDetails.html
+  read_on: 2027-01-01
+  notes:
+    - about: "Contact details of the Revenue Department, the districts and the SDM offices"
+      text: The Revenue Department is at 5, Sham Nath Marg, Civil Lines, Delhi 110054. The Divisional Commissioner's e-mail is divcom@nic.in. The contact page on e-District links to the contacts of each district and each Sub-Division (SDM) office.
+
+- title: Income Certificate
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/income-certificate
+  read_on: 2027-01-01
+  notes:
+    - about: "Income Certificate: documents required"
+      text: A completed application form, an identity proof, a self-declaration in the prescribed format, a proof of present address such as a voter card or an electricity, water or telephone bill, a salary slip or another paper that shows the family's income, and papers that show the monthly expenditure.
+    - about: "Income Certificate: Aadhaar, name and photo"
+      text: Aadhaar is not compulsory. Without it, give a PAN card, passport, driving licence or voter card. The name on the Aadhaar card should match the applicant's name. A webcam photo is taken when applying or at verification and should match the photo on the Aadhaar.
+    - about: "Income Certificate: attestation"
+      disagrees: income-attestation
+      text: The department's page says that all documents must be attested by a Gazetted Officer.
+    - about: "Income Certificate: fee, where to apply and time limit"
+      disagrees: income-time
+      text: There is no fee. Apply online, or go to the SDM of the area or the Deputy Commissioner's office between 10 AM and 1 PM on a working day. The department's page says the certificate is issued in 14 days.
+
+- title: Domicile Certificate
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/domicile-certificate
+  read_on: 2027-01-01
+  notes:
+    - about: "Domicile Certificate: documents required"
+      text: A completed and self-attested application form, an identity proof, a self-declaration in the prescribed format, a proof of present address such as a voter card or an electricity, water or telephone bill, a proof of date of birth (birth certificate, school certificate or passport), and a proof of staying in Delhi without a break for the last 3 years, such as an education certificate, electricity bill, house tax or water bill.
+    - about: "Domicile Certificate: Aadhaar, name and photo"
+      text: Aadhaar is not compulsory. Without it, give a PAN card, passport, driving licence or voter card. The name on the Aadhaar card should match the applicant's name. A webcam photo is taken and should match the photo on the Aadhaar.
+    - about: "Domicile Certificate: attestation"
+      disagrees: domicile-attestation
+      text: The department's page says that all documents must be attested by a Gazetted Officer, and asks for the contact number and a copy of the identity card of the class I officer who attested the form.
+    - about: "Domicile Certificate: fee, where to apply and time limit"
+      disagrees: domicile-time
+      text: There is no fee. Apply online, or go to the SDM of the area or the Deputy Commissioner's office between 10 AM and 1 PM on a working day. The department's page says the certificate is issued in 14 days.
+
+- title: OBC Certificate
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/obc-certificate
+  read_on: 2027-01-01
+  notes:
+    - about: "OBC Certificate: documents required"
+      text: An application form, an identity proof, a self-declaration, a proof of present address, the OBC certificate of the father, a brother, a sister or another blood relative on the father's side if there is one, a proof of living in Delhi since 1993, and a proof of family income such as an income tax return, a salary slip or Form 16.
+    - about: "OBC Certificate: attestation"
+      text: Two attestations from an MP, MLA, Councillor or Gazetted Officer must state the applicant's caste and their stay in Delhi since 1993. All documents must be attested by an MP, MLA or Gazetted Officer.
+    - about: "OBC Certificate: fee, where to apply and time limit"
+      disagrees: obc-time
+      text: There is no fee. Apply online, or go to the SDM of the area or the Deputy Commissioner's office between 10 AM and 1 PM on a working day. The department's page says the certificate is issued in 14 days.
+
+- title: SC and ST Certificates
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/scst-certificates-0
+  read_on: 2027-01-01
+  notes:
+    - about: "SC/ST Certificate: documents required"
+      text: A self-attested application form, an identity proof, the SC or ST certificate of the father, a brother, a sister or another blood relative on the father's side, a proof of present address, and a proof of date of birth (birth certificate, school certificate or passport).
+    - about: "SC/ST Certificate when nobody in the family has one"
+      text: Two government servants must certify that they know the applicant and that the applicant belongs to the SC or ST caste. Attested copies of their identity cards are needed.
+    - about: "SC/ST Certificate for a family from another state"
+      text: A self-attested application form, a birth or school certificate, a ration card or another proof of residence, and the father's SC or ST certificate from the SDO or Tehsildar of that state, with the original shown for checking. If the issuing authority has to verify it, the Delhi certificate comes only after their reply.
+    - about: "SC/ST Certificate: attestation and local enquiry"
+      text: Self-attested documents are enough. A local enquiry into residence and caste is made in every case. For a married woman it is made where she lived before the marriage and where she lives now.
+    - about: "SC/ST Certificate: fee, where to apply and time limit"
+      disagrees: sc-time
+      text: There is no fee. Apply online, or go to the SDM of the area or the Deputy Commissioner's office between 10 AM and 1 PM on a working day. The department's page says a Delhi SC certificate is issued in 14 days.
+
+- title: Surviving Member Certificate
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/surviving-member
+  read_on: 2027-01-01
+  notes:
+    - about: "Surviving Member (legal heir) Certificate: documents required"
+      text: An application form, an identity proof, a self-declaration from all the surviving members (an adult declares for a child under 18), a proof of present address and the death certificate. The department's page says that all documents must be attested by a Gazetted Officer.
+    - about: "Surviving Member (legal heir) Certificate: fee, where to apply and time limit"
+      disagrees: surviving-time
+      text: There is no fee. Apply online, or go to the SDM of the area or the Deputy Commissioner's office between 10 AM and 1 PM on a working day. The department's page says the certificate is issued in 14 days.
+
+- title: Registration of Marriage
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/registration-marriage
+  read_on: 2027-01-01
+  notes:
+    - about: "Marriage registration: documents required"
+      text: An application form signed by both husband and wife, the fee receipt, an identity proof, and self-attested proofs of date of birth and of residence for both. Also the wedding invitation card if there is one, separate affidavits from both, two passport photos of each, a wedding photo, and a certificate from the priest if the wedding was at a religious place. A divorced person adds the divorce decree, and a widow or widower adds the death certificate of the late spouse.
+    - about: "Marriage registration: which law applies"
+      text: The Hindu Marriage Act, 1955 applies when both are Hindu, Buddhist, Jain or Sikh. In all other cases the marriage is registered under the Special Marriage Act, 1954.
+    - about: "Marriage registration: where to apply and time limit"
+      disagrees: marriage-time
+      text: Apply to the Deputy Commissioner's office of the district where either of the two lives. If neither lived in Delhi, apply in the district where the wedding took place. The department's page says the certificate is issued within 14 days.
+
+- title: Marriage registration, questions and answers
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/marriage-registration
+  read_on: 2027-01-01
+  notes:
+    - about: "Marriage registration: fees"
+      text: The questions-and-answers page gives a fee of Rs 100 for registration under the Hindu Marriage Act and Rs 15 for the notice of a marriage to be solemnised under the Special Marriage Act. Another page of the department says Rs 150 for solemnisation. Confirm the fee at the office.
+    - about: "Marriage registration under the Hindu Marriage Act: what happens"
+      text: The documents are checked on the day of the application and a date is fixed. On that date both come to the SDM with a Gazetted Officer who was at the wedding, and the certificate is given the same day. Expect an answer within about 15 days.
+    - about: "Marriage under the Special Marriage Act: notice and witnesses"
+      text: A notice is put up for 30 days so that anyone can object. The marriage is registered or solemnised after that, with both of them and three witnesses present. Expect about 60 days.
+
+- title: Solvency Certificate
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/solvency
+  read_on: 2027-01-01
+  notes:
+    - about: "Solvency Certificate: time limit on the department's page"
+      disagrees: solvency-time
+      text: The page gives two figures, a maximum of 21 days in its heading and 14 days further down. Aadhaar is not compulsory if another identity proof is given.
+
+- title: Lal Dora Certificate
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/laldora
+  read_on: 2027-01-01
+  notes:
+    - about: "Lal Dora Certificate: documents, fee and time limit"
+      text: An application form and a self-declaration with the land details, the Khasra number, the owner's name and the purpose, the Aks Sizra of the land, a copy of the ration card and a copy of the Khatoni. Self-attested copies are enough. There is no fee. The department's page says 21 days.
+
+- title: Nationality Certificate
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/nationality-certificate
+  read_on: 2027-01-01
+  notes:
+    - about: "Nationality Certificate: documents, fee and time limit"
+      text: A self-attested application form, an identity proof, a self-declaration, a proof of present address, and an Indian birth certificate or a naturalisation certificate. All must be attested by a Gazetted Officer. There is no fee. The department's page says 14 days.
+
+- title: Identity card for a person with a disability
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/issue-identity-card-physically-challenged-persons
+  read_on: 2027-01-01
+  notes:
+    - about: "Identity card for a person with a disability: documents, fee and time limit"
+      disagrees: disability-time
+      text: A self-attested application form, attested copies of the first three pages of the ration card that show 3 years of residence in Delhi, an attested medical certificate of the disability from a listed hospital such as AIIMS, Safdarjung or Ram Manohar Lohia, and two passport photos. There is no fee, but a duplicate card costs Rs 10. The department's page says 14 days.
+
+- title: Delayed registration of birth
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/order-delayed-registration-birth
+  read_on: 2027-01-01
+  notes:
+    - about: "Delayed birth registration order: documents, fee and time limit"
+      text: An application form, an identity proof, an affidavit in the prescribed format, a proof of present address, the doctor's or hospital's report and papers that show where the child was born, all attested by a Gazetted Officer. There is no fee. The department's page says 14 days.
+
+- title: Delayed registration of death
+  site: Revenue Department
+  url: https://revenue.delhi.gov.in/revenue/order-delayed-registration-death
+  read_on: 2027-01-01
+  notes:
+    - about: "Delayed death registration order: documents, fee and time limit"
+      text: An application form, an identity proof, an affidavit in the prescribed format, a proof of present address, the cremation slip or proof of burial, and the hospital's death report. There is no fee. The page gives two figures, a maximum of 30 days in its heading and 14 days further down.
+
+- title: Income Certificate
+  site: North West district
+  url: https://dmnorthwest.delhi.gov.in/service/income-certificate/
+  read_on: 2027-01-01
+  updated: August 2020
+  notes:
+    - about: "Income Certificate: who can apply"
+      text: A citizen of India who is a permanent resident of Delhi.
+    - about: "Income Certificate: accepted address proofs"
+      text: One proof of present address and one of permanent address. Accepted for both are an Aadhaar card, passport, bank passbook, landline or postpaid telephone bill, voter card, ration card, electricity, gas or water bill, driving licence, a registered rent agreement, or another government document.
+    - about: "Income Certificate: proof of income and expenditure"
+      text: Salary slips where they apply, and papers that show spending, such as an electricity bill, children's school fees or rent receipts. An earlier income certificate and a BPL or food security (NFS) card are optional.
+    - about: "Income Certificate: self-declaration and attestation"
+      disagrees: income-attestation
+      text: The district asks for self-attested copies. A signed self-declaration is scanned and uploaded, and the original must then reach the SDM, Tehsildar or CSC by hand or by speed or registered post, with the acknowledgement number.
+
+- title: Domicile Certificate
+  site: North West district
+  url: https://dmnorthwest.delhi.gov.in/service/residence-certificate/
+  read_on: 2027-01-01
+  updated: August 2020
+  notes:
+    - about: "Domicile Certificate: who can apply"
+      text: A citizen of India who has lived in Delhi without a break for the last three years.
+    - about: "Domicile Certificate: proof of 3 years in Delhi"
+      text: An Aadhaar card, passport, bank passbook, landline or postpaid telephone bill, voter card, ration card, electricity, gas or water bill, driving licence, registered rent agreement or another government document. Education certificates alone for all three years are not accepted.
+    - about: "Domicile Certificate for a child (minor)"
+      text: Only a parent can apply for a minor. The address proof is the parent's and the identity proof is the child's. A letter from the school principal on the letterhead is accepted as the child's identity proof, or the birth certificate if the child is under 5.
+    - about: "Domicile Certificate: self-declaration and attestation"
+      disagrees: domicile-attestation
+      text: The district asks for self-attested copies. The applicant signs the self-declaration. It is scanned and uploaded, and the original must then reach the SDM, Tehsildar or CSC by hand or by speed or registered post, with the acknowledgement number.
+
+- title: Photo and copies
+  site: North West district
+  url: https://dmnorthwest.delhi.gov.in/service/income-certificate/
+  read_on: 2027-01-01
+  updated: August 2020
+  notes:
+    - about: "Applicant's photo: size and background, for any certificate"
+      text: One colour passport photo of 5 cm by 4.5 cm on a plain white or off-white background. Full face from the front, from the top of the hair to the shoulders, eyes open and mouth closed, with no shadows, sunglasses or hat.
+    - about: "Applying at a CSC or online: copies and originals, for any certificate"
+      text: At a CSC, give self-attested copies. Online, upload the documents and a photo. Some documents may still be checked at the counter after an online application. The applicant or a family member can be at the CSC for the photo, or can hand one in.
+
+- title: Surviving Member Certificate
+  site: North West district
+  url: https://dmnorthwest.delhi.gov.in/service/legal-heir-certificate/
+  read_on: 2027-01-01
+  updated: August 2020
+  notes:
+    - about: "Surviving Member (legal heir) Certificate: district's list"
+      text: The applicant must be an Indian citizen who lives in Delhi. Needed are identity proofs of the applicant and of all the surviving family members, proofs of the applicant's present and permanent address, the death certificate, a signed self-declaration, and photos of the deceased and of all the surviving members. A list in the format of Annexure I is needed when there are more than 4 surviving members. Self-attested copies are accepted.
+
+- title: Solvency Certificate
+  site: North West district
+  url: https://dmnorthwest.delhi.gov.in/service/solvency-certificate/
+  read_on: 2027-01-01
+  updated: August 2020
+  notes:
+    - about: "Solvency Certificate: who can apply"
+      text: A citizen of India who is a permanent resident of Delhi and owns property in Delhi.
+    - about: "Solvency Certificate: documents required"
+      text: An identity proof, proofs of present and permanent address, the registered sale deed, proof that the property is free of encumbrances, a valuation certificate from a government-approved valuer, income tax returns of 3 years, salary slips of 3 months for a salaried person, a bank statement of 6 months, a self-declaration and a photo. Also the house tax receipt for a house, Khatauni, Khasra and Fard for farm land, and the registration and insurance papers for a vehicle.
+
+- title: Delayed birth order
+  site: North West district
+  url: https://dmnorthwest.delhi.gov.in/service/birth-certificate/
+  read_on: 2027-01-01
+  updated: August 2020
+  notes:
+    - about: "Delayed birth registration order: who can apply"
+      text: A person born in Delhi who has no birth certificate from any government agency in India. At least one year must have passed since the birth. A parent or legal guardian applies for a minor.
+    - about: "Delayed birth registration order: district's list"
+      text: An identity proof, proofs of present and permanent address, a proof of date of birth, a proof of the place of birth (the hospital's report, or the parents' address proof for a birth at home), a notarised affidavit on Rs 10 e-stamp paper in the format of Annexure I, and a photo.
+
+- title: Marriage Certificate
+  site: North West district
+  url: https://dmnorthwest.delhi.gov.in/service/merrage-certificate/
+  read_on: 2027-01-01
+  updated: August 2020
+  notes:
+    - about: "Marriage registration: age and other conditions"
+      text: On the day of the wedding the groom must have been 21 and the bride 18. At least one of them is an Indian citizen and the wedding took place in Delhi. Neither may have another living spouse.
+    - about: "Marriage registration: deadline of 60 days and penalty"
+      text: Under Delhi's compulsory registration order of 2014, a marriage must be registered within 60 days of the wedding. A penalty applies after that.
+    - about: "Marriage registration: witnesses and affidavit"
+      text: Both of them come in person with two witnesses who are permanent residents of Delhi, or three witnesses under the Special Marriage Act. The affidavit is notarised on Rs 10 e-stamp paper.
+
+- title: Guidelines for the OBC Certificate (PDF)
+  site: North West district
+  url: https://cdn.s3waas.gov.in/s388ae6372cfdc5df69a976e893f4d554b/uploads/2018/07/2018071799.pdf
+  read_on: 2027-01-01
+  updated: July 2018
+  notes:
+    - about: "OBC Certificate: who can apply, and the 1993 date"
+      text: For a Delhi OBC certificate the family must have lived in Delhi on or before 8 September 1993, a relative on the father's side must already have an OBC certificate, the caste must be on Delhi's list, and the applicant must not be in the creamy layer. Nobody becomes OBC by marriage.
+    - about: "OBC Certificate for a family that came to Delhi after 1993"
+      text: A family that moved to Delhi after 8 September 1993 gets the OBC certificate of its home state, not of Delhi. It gives the father's caste certificate from that state, the self-declaration on the non-creamy layer, a photo identity proof and an address proof.
+    - about: "OBC Certificate when no relative on the father's side has one"
+      text: A family that has lived in Delhi since before 1993 gets the central (Delhi State) OBC certificate. It gives the self-declaration on the non-creamy layer, proof of living in Delhi since before 1993, a photo identity proof and an address proof.
+    - about: "Central OBC Certificate, for central government jobs"
+      text: The caste must be on the Government of India's central OBC list. An applicant who already has an OBC certificate from Delhi or another state gives a copy of it, the self-declaration on the non-creamy layer, a photo identity proof and an address proof.
+
+- title: Guidelines for SC and ST Certificates (PDF)
+  site: North West district
+  url: https://cdn.s3waas.gov.in/s388ae6372cfdc5df69a976e893f4d554b/uploads/2018/07/2018071760.pdf
+  read_on: 2027-01-01
+  updated: July 2018
+  notes:
+    - about: "SC/ST Certificate: family in Delhi since before 1951"
+      text: With a caste certificate of a relative on the father's side, give a copy of it, proof of the relationship, a photo identity proof and an address proof. Without one, give proof of living in Delhi before 1951, and an officer then makes a field verification. Nobody becomes SC or ST by marriage.
+    - about: "SC/ST Certificate: family that came to Delhi after 1951"
+      text: Give the caste certificate of a relative on the father's side, proof of the relationship, a photo identity proof, an address proof, and one of these, a birth certificate from Delhi, a matriculation certificate from Delhi, or proof of residence for the last 5 years. If the caste is on the home state's list but not on Delhi's, the applicant gets an "other state" certificate.

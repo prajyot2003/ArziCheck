@@ -45,7 +45,7 @@ const limit = (minutes, max, message = "Too many requests. Wait a few minutes, t
 });
 const slowWork = limit(60, 30); // checks and specimens read documents, so each visitor gets 30 an hour
 const questions = limit(60, 20);
-// A question takes 2 or 3 calls to the model and the free plan has 100 a day, so all demo visitors together get 10 questions.
+// A question takes 1 to 3 calls to the model and the free plan has 100 a day, so all demo visitors together get 10 questions.
 const demoQuestions = limit(24 * 60, 10, "The demo has used up its questions for today. Everything else on this page still works.",
   { keyGenerator: () => "demo", skip: (req) => req.user.role !== "demo" });
 
@@ -87,6 +87,9 @@ app.post("/api/applications/:sessionId/documents", notInDemo, (req, res) => {
 });
 app.delete("/api/applications/:sessionId/documents/:documentId", (req, res) =>
   toAgent(req, res, "DELETE", `${session(req)}/documents/${encodeURIComponent(req.params.documentId)}`));
+// A question about certificates in general. It comes with the last few messages, because nothing of it is saved.
+app.post("/api/ask", questions, demoQuestions, express.json({ limit: "60kb" }), (req, res) =>
+  toAgent(req, res, "POST", "/v1/ask", JSON.stringify({ text: req.body?.text, earlier: req.body?.earlier ?? [] })));
 app.get("/api/sheet", notInDemo, (req, res) => toAgent(req, res, "GET", "/v1/sheet"));
 app.post("/api/sheet/sync", notInDemo, (req, res) => toAgent(req, res, "POST", "/v1/sheet/sync"));
 app.delete("/api/sheet", notInDemo, (req, res) => toAgent(req, res, "DELETE", "/v1/sheet"));
