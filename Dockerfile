@@ -17,6 +17,8 @@ COPY --from=web /app/web ./web
 RUN useradd --no-create-home app && mkdir -p var && chown app var
 # Read the photos of the specimens now, so that the demo opens them at once. sqlite:// is a database in memory, for this step only.
 RUN DATABASE_URL=sqlite:// python -c "from agent import service; service.save_samples()"
+# Download the small model that compares meanings (123 MB) now, so that no visitor waits for it.
+RUN python -c "from agent import official; official.meaning_model()"
 USER app
 ENV PORT=8080
 CMD ["./start.sh"]

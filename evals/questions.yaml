@@ -1,0 +1,77 @@
+# Questions for the "Ask about certificates" chat, as people at a service centre would type them. evals/questions.py scores them.
+#
+# want: the notes in data/official.yaml that hold the answer. Finding any one of them counts. [] = not in the official pages,
+#       so the chat must say that it doesn't know.
+# also: when two official pages disagree, this note must be found as well.
+# says: a pattern that a right answer matches. after: the question asked just before it.
+# The word list in data/words.yaml was written for the "dev" questions. The "test" questions were left alone. The "hard" ones came
+# last: they are long or vague, often without the certificate's name, and nothing was changed after they were first run.
+dev:
+  - {ask: "What documents do I need for an income certificate?", want: ["Income Certificate: documents required"], says: "self.?declaration|salary"}
+  - {ask: "income certificate kitne din mein banta hai?", want: ["Income Certificate: time limit"], also: "Income Certificate: fee, where to apply and time limit", says: "21"}
+  - {ask: "आय प्रमाण पत्र की फीस कितनी है?", want: ["Income Certificate: fee, where to apply and time limit"], says: "no fee|free|नहीं|मुफ़्त|निःशुल्क|शून्य|nahi"}
+  - {ask: "domicile ke liye bijli ka bill chalega?", want: ["Domicile Certificate: proof of 3 years in Delhi", "Domicile Certificate: documents required"], says: "bill|बिल"}
+  - {ask: "Bachche ka domicile kaun apply karega?", want: ["Domicile Certificate for a child (minor)"], says: "parent|mata|माता|pita|maa"}
+  - {ask: "निवास प्रमाण पत्र के लिए कौन से कागज़ चाहिए?", want: ["Domicile Certificate: documents required", "Domicile Certificate: proof of 3 years in Delhi"], says: "3|तीन"}
+  - {ask: "Is Aadhaar compulsory for income certificate", want: ["Income Certificate: Aadhaar, name and photo"], says: "not|no"}
+  - {ask: "Aadhaar nahi hai to e-district pe register kaise kare", want: ["Applying without an Aadhaar number"], says: "tehsil|sub.?division|counter"}
+  - {ask: "photo ka size kya hona chahiye", want: ["Applicant's photo: size and background, for any certificate"], says: "4\\.5"}
+  - {ask: "How do I track my application?", want: ["Checking the status of an application"], says: "application number"}
+  - {ask: "certificate download kaise karu", want: ["Downloading or printing an issued certificate"], says: "date of birth|DOB|janm"}
+  - {ask: "application atak gayi hai, complaint kahan karein?", want: ["Complaints and grievances: a late application, a certificate not received, or trouble with the website"], says: "grievance|pgms|sub.?division"}
+  - {ask: "OBC certificate ke liye Delhi mein kab se rehna zaroori hai", want: ["OBC Certificate: who can apply, and the 1993 date", "OBC Certificate: documents required"], says: "1993"}
+  - {ask: "ओबीसी प्रमाण पत्र में कितना समय लगता है", want: ["OBC Certificate: time limit"], also: "OBC Certificate: fee, where to apply and time limit", says: "60|साठ"}
+  - {ask: "Do income certificate papers need a gazetted officer's signature or is self attested ok?", want: ["Income Certificate: attestation", "Income Certificate: self-declaration and attestation"], also: "Income Certificate: self-declaration and attestation", says: "self.?attest"}
+  - {ask: "shaadi register karne ke liye kitne gawah chahiye", want: ["Marriage registration: witnesses and affidavit"], says: "two|2|do "}
+  - {ask: "Which papers for a surviving member certificate?", want: ["Surviving Member (legal heir) Certificate: documents required", "Surviving Member (legal heir) Certificate: district's list"], says: "death"}
+  - {ask: "aur uski fees?", after: "domicile certificate ke liye kya documents lagenge?", want: ["Domicile Certificate: fee, where to apply and time limit"], says: "no fee|free|nahi|koi fee"}
+  - {ask: "what about the time limit?", after: "How do I get a solvency certificate?", want: ["Solvency Certificate: time limit", "Solvency Certificate: time limit on the department's page"], says: "21"}
+  - {ask: "Passport renewal ke liye kya documents chahiye?", want: []}
+  - {ask: "driving licence kaise renew karein", want: []}
+  - {ask: "What is the income limit for an EWS school admission?", want: []}
+  - {ask: "नोएडा में निवास प्रमाण पत्र कैसे बनेगा?", want: []}
+  - {ask: "Who won the cricket match yesterday?", want: []}
+test:
+  - {ask: "income certificate ke liye kaunse documents lagte hain", want: ["Income Certificate: documents required", "Income Certificate: accepted address proofs"], says: "salary|declaration|ghoshna"}
+  - {ask: "How many days does a domicile certificate take?", want: ["Domicile (residence) Certificate: time limit"], also: "Domicile Certificate: fee, where to apply and time limit", says: "21"}
+  - {ask: "क्या आय प्रमाण पत्र के लिए किराया समझौता पते के सबूत में चलेगा?", want: ["Income Certificate: accepted address proofs"], says: "regist|रजिस्टर|पंजीकृत"}
+  - {ask: "Rent agreement notary wala chalega kya domicile mein?", want: ["Domicile Certificate: proof of 3 years in Delhi"], says: "regist"}
+  - {ask: "Only school marksheets for 3 years, is it enough for domicile?", want: ["Domicile Certificate: proof of 3 years in Delhi"], says: "not"}
+  - {ask: "salary slip nahi hai to income proof mein kya de sakte hain", want: ["Income Certificate: proof of income and expenditure", "Income Certificate: documents required"], says: "income|aay"}
+  - {ask: "self declaration ki original copy kahan jama karni hai", want: ["Income Certificate: self-declaration and attestation", "Domicile Certificate: self-declaration and attestation"], says: "SDM|tehsildar|CSC"}
+  - {ask: "registration ka OTP aur password kitni der tak valid hai", want: ["Registering on e-District (new account)"], says: "72"}
+  - {ask: "How can I check if a certificate is genuine?", want: ["Verifying that a certificate is genuine"], says: "certificate number|verif"}
+  - {ask: "SC certificate bina papa ke certificate ke ban sakta hai?", want: ["SC/ST Certificate when nobody in the family has one", "SC/ST Certificate: family in Delhi since before 1951"], says: "government servant|sarkari|1951"}
+  - {ask: "हम बिहार से आए हैं, क्या दिल्ली से ओबीसी प्रमाण पत्र मिलेगा?", want: ["OBC Certificate for a family that came to Delhi after 1993", "OBC Certificate: who can apply, and the 1993 date"], says: "1993"}
+  - {ask: "jati praman patra me kitna time lagega SC ka", want: ["SC and ST Certificate: time limit"], also: "SC/ST Certificate: fee, where to apply and time limit", says: "60"}
+  - {ask: "Within how many days must a marriage be registered in Delhi?", want: ["Marriage registration: deadline of 60 days and penalty"], says: "60"}
+  - {ask: "court marriage ka notice kitne din ka hota hai", want: ["Marriage under the Special Marriage Act: notice and witnesses"], says: "30"}
+  - {ask: "शादी के रजिस्ट्रेशन की फीस क्या है", want: ["Marriage registration: fees"], says: "100"}
+  - {ask: "creamy layer certificate kitne din mein milega", want: ["Non-creamy layer (NCL) certificate for OBC: time limit"], says: "21"}
+  - {ask: "My father was never given a birth certificate, he was born at home in Delhi. What proof of place of birth?", want: ["Delayed birth registration order: district's list", "Delayed birth registration order: documents, fee and time limit"], says: "address"}
+  - {ask: "lal dora certificate ke documents", want: ["Lal Dora Certificate: documents, fee and time limit"], says: "khasra|khatoni"}
+  - {ask: "SDM office ka number kahan milega", want: ["Contact details of the Revenue Department, the districts and the SDM offices"], says: "contact|sampark"}
+  - {ask: "aur OBC ka?", after: "income certificate kitne din mein banta hai?", want: ["OBC Certificate: time limit"], says: "60"}
+  - {ask: "ration card kaise banega delhi mein", want: []}
+  - {ask: "PAN card correction kaise hoga", want: []}
+  - {ask: "Write me a poem about Delhi", want: []}
+  - {ask: "EWS certificate ke liye kaun se documents lagenge?", want: []}
+hard:
+  - {ask: "papa guzar gaye, bank ko family ka proof dena hai, kya banwana padega", want: ["Surviving Member (legal heir) Certificate: documents required","Surviving Member (legal heir) Certificate: district's list"], says: "death"}
+  - {ask: "rickshaw chalata hoon, kamai ka koi saboot nahi hai", want: ["Income Certificate: proof of income and expenditure","Income Certificate: documents required"], says: "income|aay"}
+  - {ask: "abhi 2 saal hue hain Delhi aaye, resident wala certificate milega?", want: ["Domicile Certificate: who can apply","Domicile Certificate: proof of 3 years in Delhi"], says: "3|teen|three"}
+  - {ask: "ladki 17 saal ki hai shaadi ho sakti hai register?", want: ["Marriage registration: age and other conditions"], says: "18"}
+  - {ask: "I got married last year and never registered it. Is there a fine?", want: ["Marriage registration: deadline of 60 days and penalty"], says: "60"}
+  - {ask: "one of us is Muslim and the other Hindu, how do we register", want: ["Marriage registration: which law applies","Marriage under the Special Marriage Act: notice and witnesses"], says: "special marriage"}
+  - {ask: "chashma pehen ke photo chalegi?", want: ["Applicant's photo: size and background, for any certificate"], says: "sunglass|chashma|nahi|no"}
+  - {ask: "code nahi aaya mobile pe, account khatam ho gaya kya", want: ["Registering on e-District (new account)"], says: "72"}
+  - {ask: "My wife's caste is SC, can I get the certificate through her?", want: ["SC/ST Certificate: family in Delhi since before 1951"], says: "marriage|shaadi"}
+  - {ask: "घर में पैदा हुआ था, अस्पताल का कागज़ नहीं है", want: ["Delayed birth registration order: district's list"], says: "address|पता|पते"}
+  - {ask: "दादाजी के नाम का सर्टिफिकेट है, क्या उससे मेरा एससी बन जाएगा", want: ["SC/ST Certificate: documents required","SC/ST Certificate: family in Delhi since before 1951","SC/ST Certificate: family that came to Delhi after 1951"]}
+  - {ask: "khud sign karke copy de sakte hain ya officer se karwana padega", want: ["Applying at a CSC or online: copies and originals, for any certificate","Income Certificate: attestation","Income Certificate: self-declaration and attestation","Domicile Certificate: attestation","Domicile Certificate: self-declaration and attestation"], says: "self.?attest"}
+  - {ask: "Application number kho gaya, status kaise dekhu", want: ["Checking the status of an application"], says: "application number"}
+  - {ask: "portal nahi chal raha, kisko bolu", want: ["Complaints and grievances: a late application, a certificate not received, or trouble with the website"], says: "grievance|pgms"}
+  - {ask: "main UP ka hoon, sarkari naukri ke liye OBC chahiye", want: ["Central OBC Certificate, for central government jobs","OBC Certificate for a family that came to Delhi after 1993"], says: "central|home state|UP|1993"}
+  - {ask: "do I have to pay anything to the SDM office for the income paper", want: ["Income Certificate: fee, where to apply and time limit"], says: "no fee|free|not"}
+  - {ask: "property ke against loan ke liye kaunsa certificate, kya kya lagega", want: ["Solvency Certificate: documents required","Solvency Certificate: who can apply"], says: "sale deed|encumbrance|valuation"}
+  - {ask: "name on Aadhaar is spelled differently from the form", want: ["Income Certificate: Aadhaar, name and photo","Domicile Certificate: Aadhaar, name and photo"], says: "match|same"}

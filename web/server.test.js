@@ -60,7 +60,7 @@ const me = async (go) => (await (await go("GET", "/api/auth/me")).json()).user;
 
 test("without signing in, nothing reaches the agent", async () => {
   const go = browser();
-  for (const [method, path] of [["GET", "/api/sheet"], ["GET", "/api/applications/ses_1"], ["DELETE", "/api/applications/ses_1"], ["POST", "/api/applications/ses_1/messages"], ["POST", "/api/samples/in-order"], ["GET", "/api/usage"]]) {
+  for (const [method, path] of [["GET", "/api/sheet"], ["GET", "/api/applications/ses_1"], ["DELETE", "/api/applications/ses_1"], ["POST", "/api/applications/ses_1/messages"], ["POST", "/api/samples/in-order"], ["POST", "/api/ask"], ["GET", "/api/usage"]]) {
     assert.equal((await go(method, path)).status, 401, path);
   }
   assert.equal((await go("POST", "/api/auth/local")).status, 401); // only on a person's own computer

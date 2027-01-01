@@ -11,7 +11,7 @@ export default function Filed({ session: s, busy, record }: Props) {
   const [approval] = s.approvals;
   const { entry } = s; // null on an application approved before ArziCheck kept a register
   const { office } = s.result!;
-  const page = <a href={office.timeLimitSource} target="_blank" rel="noreferrer">department page</a>;
+  const page = <a href={office.timeLimitSource} target="_blank" rel="noreferrer">official page</a>;
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,7 +39,7 @@ export default function Filed({ session: s, busy, record }: Props) {
           {form && (
             <li>
               <h3>Then record the date</h3>
-              <p>The {page} says a certificate takes {office.timeLimitDays} days. ArziCheck works out when this one is due.</p>
+              <p>The {page} says a certificate takes {office.timeLimitDays} days. Time for field verification comes on top. ArziCheck works out when this one is due.</p>
               {form}
             </li>
           )}
@@ -57,7 +57,7 @@ export default function Filed({ session: s, busy, record }: Props) {
       <div className={left < 0 ? "due late" : "due"}>
         <h3>Certificate due by {when(entry.dueOn!, false)}</h3>
         <div className="days" aria-hidden="true">{Array.from({ length: all }, (_, n) => <i key={n} className={n < all - left ? "gone" : ""} />)}</div>
-        <p>{left < 0 ? `${days(-left)} late` : left === 0 ? "Due today" : `${days(left)} left`}, going by the {page}.</p>
+        <p>{left < 0 ? `${days(-left)} late` : left === 0 ? "Due today" : `${days(left)} left`}, going by the {page}. Field verification can add to it.</p>
       </div>
       {changing ? form : (
         <p>Filed on {when(entry.filedOn!, false)}. <button className="link" onClick={() => { setDay(entry.filedOn!); setChanging(true); }}>Change the date</button></p>

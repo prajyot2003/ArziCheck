@@ -30,7 +30,10 @@ export type Entry = {
   sheet: "waiting" | "saving" | "saved"; // whether the operator's Google Sheet has it
 };
 
-export type Message = { role: "operator" | "agent"; text: string; at: string; verdict?: Verdict | null; failed?: boolean };
+export type Message = { role: "operator" | "agent"; text: string; at: string; verdict?: Verdict | null; failed?: boolean; sources?: Source[] };
+
+/** An official page that an answer comes from. */
+export type Source = { title: string; site: string; url: string; read_on: string; updated: string | null };
 
 export type SheetStatus = { available: boolean; connected: boolean; expired: boolean; url: string | null; waiting: number };
 

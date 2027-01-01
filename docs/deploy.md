@@ -79,7 +79,7 @@ When someone reports a problem, ask for the reference on their screen (`req_...`
 
 ## Limits to know
 
-- Demo visitors can ask the assistant 10 questions a day in total, because one question can take several requests to the model.
+- Demo visitors can ask 10 questions a day in total, to the assistant and the certificate chat together. A question to the assistant can take several requests to the model, one to the certificate chat takes one.
 - One server at most (`--max-instances 1`), because edits are locked inside one server. That also caps the cost.
 - The first visit after a quiet spell takes longer, because the server and the database both go to sleep.
 - Reading a photo takes the online server several seconds, and photos are read one at a time. The specimens are read while the app is built, so they open at once.

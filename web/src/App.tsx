@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { api, type ApiError, type Me, type Row, type Session } from "./api";
+import { api, type ApiError, type Me, type Message, type Row, type Session } from "./api";
 import Application from "./Application";
 import Desk from "./Desk";
+import Guide from "./Guide";
 import Landing from "./Landing";
 import New from "./New";
 import { Wordmark } from "./parts";
@@ -28,6 +29,7 @@ export default function App() {
   const [id, setId] = useState(address);
   const [session, setSession] = useState<Session | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [talk, setTalk] = useState<Message[]>([]); // the chat about certificates
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const user = me?.user;
@@ -71,7 +73,7 @@ export default function App() {
     request.then((m) => turnPage("", "", () => {
       setMe(m);
       setError(null);
-      if (!m.user) { setSession(null); setRows(null); }
+      if (!m.user) { setSession(null); setRows(null); setTalk([]); }
       else if (window.location.search.includes("signin=")) window.history.replaceState(null, "", "/" + window.location.hash); // that problem is over
     }), setError);
   }
@@ -154,7 +156,7 @@ export default function App() {
         ) : id.startsWith("ses_") ? (
           <p>{error ? <a href="#">Back to applications</a> : "Loading..."}</p>
         ) : (
-          <Desk demo={demo} busy={busy} rows={rows} open={open} />
+          <><Desk demo={demo} busy={busy} rows={rows} open={open} /><Guide messages={talk} setMessages={setTalk} /></>
         )}
       </main>
     </>

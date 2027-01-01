@@ -49,7 +49,7 @@ def test_approving_adds_a_row_and_filing_updates_it(api, google):
     assert entry(api, sid)["sheet"] == "saved"
 
     s = file_today(api, sid).json()
-    due = (today + timedelta(days=14)).isoformat()
+    due = (today + timedelta(days=21)).isoformat()
     assert (s["state"], s["entry"]["status"], s["entry"]["dueOn"], s["entry"]["sheet"]) == ("SUBMITTED", "filed", due, "saving")
     [_, row] = google.sheets["sheet-1"]  # the same row, not a second one
     assert row[3:7] == ["Filed", today.isoformat(), today.isoformat(), due]

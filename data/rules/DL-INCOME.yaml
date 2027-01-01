@@ -1,12 +1,12 @@
 # Income Certificate, Revenue Department, Government of NCT of Delhi.
-# Written by hand from the two sources at the bottom. Review every line with the operator.
+# Written by hand from the sources at the bottom. Review every line with the operator.
 # The checker can only report a requirement that exists in this file.
 
 id: DL-INCOME
 name: Income Certificate
 eligibility: Citizen of India and permanent resident of NCT of Delhi   # district
 fee: none                                                              # dept
-time_limit_days: 14                                                    # dept
+time_limit_days: 21                                                    # edistrict, field verification not counted; the dept page says 14
 apply_at: https://edistrict.delhigovt.nic.in/                          # dept
 
 # Any one of these proves an address (district list).
@@ -52,6 +52,9 @@ sources:
   district:
     url: https://dmnorthwest.delhi.gov.in/service/income-certificate/
     fetched: 2026-12-17
+  edistrict:   # the service list, only for the time limit
+    url: https://edistrict.delhigovt.nic.in/Public/Services?q=sfdtu2QBQjJs7vCjSi1Fhg==
+    fetched: 2027-01-01
 
 # Rules the operator reports that no official page states. Shown as "local practice", never as law.
 local_practice: []

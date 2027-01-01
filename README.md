@@ -4,7 +4,7 @@
 
 ArziCheck checks a Delhi Income or Domicile Certificate application before a cyber café or CSC operator files it on [e-District](https://edistrict.delhigovt.nic.in/), so it doesn't come back with a deficiency memo.
 
-**Status:** the income certificate works end to end with specimen photos and text, on your own computer or [online](docs/deploy.md). The Google Sheets register and the assistant have been tested against stand-ins, not yet with a real Google account or the live model. Domicile has rules and test cases but no screens yet. See [Not built yet](#not-built-yet).
+**Status:** the income certificate works end to end with specimen photos and text, on your own computer or [online](docs/deploy.md). The Google Sheets register, the assistant and the [certificate chat](#the-certificate-chat) have been tested against stand-ins, not yet with a real Google account or the live model. Domicile has rules and test cases but no screens yet. See [Not built yet](#not-built-yet).
 
 ## How it works
 
@@ -15,7 +15,7 @@ ArziCheck checks a Delhi Income or Domicile Certificate application before a cyb
 5. **Approve.** A person approves the checklist before the application counts as ready to file. Approval stays closed while a problem is open, and needs a note when something couldn't be read. ArziCheck never files anything itself.
 6. **File and follow up.** The operator files it on e-District and records the date. ArziCheck works out when the certificate is due and keeps a row for it in the operator's own Google Sheet.
 
-At any point the operator can [ask the assistant](#the-assistant) about the open application.
+At any point the operator can [ask the assistant](#the-assistant) about the open application, or ask a [general question about certificates](#the-certificate-chat) on the first page.
 
 ```
 React (web/src)  ->  Express (web/server.js)  ->  Python agent (agent/service.py)  ->  LLM
@@ -68,6 +68,7 @@ python -m evals.journeys v1                # score the assistant on 14 conversat
 | `agent/service.py` | The agent's API |
 | `agent/workflow.py` | What can happen to an application: check, approval, filing, its row in the sheet |
 | `agent/loop.py` | The assistant: its prompt, its tools, and the loop that runs them |
+| `agent/official.py` | The certificate chat: searches the notes on the official pages and answers from them |
 | `agent/sheets.py` | Google Sheets: permission, retries, one row for each application |
 | `agent/store.py` | Saves sessions and the logs of model and tool calls: SQLite (`var/app.db`), or Postgres when `DATABASE_URL` is set |
 | `agent/logs.py` | Hides personal numbers in the server log |
@@ -79,6 +80,8 @@ python -m evals.journeys v1                # score the assistant on 14 conversat
 | `deploy.sh` | Puts the container on Google Cloud Run |
 | `.github/workflows/ci.yml` | Runs every test and starts the container on each push |
 | `data/rules/` | Rule cards written from the official Delhi pages |
+| `data/official.yaml` | Notes on the official pages, each with its link and the day it was read |
+| `data/words.yaml` | Hindi and Hinglish words for the words in those notes |
 | `data/fixes.yaml` | What to do about each issue code |
 | `data/operator_settings.yaml` | What the operator's SDM office accepts |
 | `data/bundles/` | Specimen applications with fictional names |
@@ -88,6 +91,7 @@ python -m evals.journeys v1                # score the assistant on 14 conversat
 | `evals/cases.json` | Expected verdict and issues for each bundle |
 | `evals/run.py` | Scores the checker; results go to `evals/results/` |
 | `evals/journeys.yaml`, `evals/journeys.py` | Conversations with the assistant, and what must be true after each |
+| `evals/questions.yaml`, `evals/questions.py` | Questions for the certificate chat, and the notes that answer them |
 | `tests/`, `web/server.test.js` | Rules, labelled income cases, API, assistant, sheet, sign-in and privacy scan. None of them call the LLM or Google |
 | `docs/deploy.md` | Going online: what to set up, release, roll back, change keys |
 | `docs/plan.md` | The 3-week build plan: discovery, scope, architecture, agent design, evals and day-by-day schedule |
@@ -110,6 +114,19 @@ A question starts a loop: the model asks for a tool, the code decides whether it
 - The model is told what the documents are, never what they say. That comes only from a tool, as data.
 - When an answer follows a check, the screen shows the verdict from the rules beside the model's words.
 
+## The certificate chat
+
+"Ask about certificates" on the first page answers questions about Delhi certificates in English, Hindi or Hinglish, with links to the official pages (`agent/official.py`).
+
+1. **Notes.** `data/official.yaml` holds 74 notes from 29 pages of [e-District Delhi](https://edistrict.delhigovt.nic.in/), the [Revenue Department](https://revenue.delhi.gov.in/) and the [North West district](https://dmnorthwest.delhi.gov.in/). The sites don't allow copying without permission, so the notes give the facts in our own words, with the link and the day the page was read. The chat doesn't open the sites while it answers, so a change there shows up only after the notes are updated.
+2. **Search.** Two searches run over the notes: one by words (BM25, after `data/words.yaml` adds the English for Hindi and Hinglish words) and one by meaning (`multilingual-e5-small`, which runs inside the app). Their rankings are merged and the best 5 notes are kept. When two pages disagree, such as 14 or 21 days for an income certificate, both notes are kept so that the answer can say so. Due dates in the app use e-District's 21 days.
+3. **Answer.** One call to the model with those notes. It must return the answer, the numbers of the notes it used and whether the notes answer the question at all.
+4. **Checks.** Links come from the notes, never from the model. Without a valid note the chat says that it couldn't find the answer. If an answer has a number that isn't in the notes, or the model fails, the chat shows the closest notes instead.
+
+On 57 questions that the notes can answer, the search found the right note 55 times (`python -m evals.questions`, no model calls). The same person wrote the notes and the questions, so real questions will do worse. `python -m evals.questions v1` also scores the answers, with one call for each of the 66 questions. That has not been run yet.
+
+To update a note, open its link, correct the text in `data/official.yaml`, set `read_on` and run `python -m evals.questions`. e-District answers only connections from India.
+
 ## The Google Sheets register
 
 - The operator connects once. ArziCheck may use only the sheet it made (`drive.file`), and Google's permission is stored encrypted.
@@ -124,7 +141,7 @@ A question starts a loop: the model asks for a tool, the code decides whether it
 | Signs in with | nothing | Google, if on the list | Google, if on the list |
 | Open and check specimens | yes | yes | yes |
 | Add own documents | no | yes | yes |
-| Ask the assistant | 10 questions a day, shared by all visitors | 20 an hour | 20 an hour |
+| Ask the assistant or the certificate chat | 10 questions a day, shared by all visitors | 20 an hour | 20 an hour |
 | Keep a register in Google Sheets | no | yes | yes |
 | See speed, cost and errors of model calls | no | no | yes |
 
@@ -207,6 +224,7 @@ A session moves only along these states, and the agent refuses anything else:
 | `POST /api/applications/{sessionId}/approvals/{approvalId}` | `{decision: "approve" or "reject", note}` |
 | `POST /api/applications/{sessionId}/filed` | `{filedOn}`: the day it was filed on the portal. Sets the due date |
 | `POST /api/applications/{sessionId}/messages` | `{text}`: a question to the assistant. Returns at once; the answer appears in the session |
+| `POST /api/ask` | `{text, earlier?}`: a question about certificates. Returns `{text, sources}`; nothing of it is saved |
 | `GET /api/auth/sheet` | Asks Google for permission to make a sheet, then returns to the list |
 | `GET /api/sheet`, `POST /api/sheet/sync`, `DELETE /api/sheet` | The connected sheet, write what is waiting, disconnect |
 | `GET /api/usage` | Admin only: speed, cost and errors of model calls |
@@ -215,6 +233,7 @@ A session moves only along these states, and the agent refuses anything else:
 ## Not built yet
 
 - HEIC photos, Hindi-only documents and handwriting. A document like that is reported as not readable.
-- Domicile screens, and answers from the official pages beyond the rule card.
+- Domicile screens.
+- Noticing by itself that an official page has changed. The notes are updated by hand.
 - Deficiency memos and grievances after filing.
 - Confidence scores per field, and correcting a misread field on screen.

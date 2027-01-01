@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 [ -d .venv ] || python3 -m venv .venv
 . .venv/bin/activate
 pip install -q -r requirements.txt
+python -c "from agent import official; official.meaning_model()" # downloads 123 MB the first time
 (cd web && npm install --no-fund --no-audit && npm run build)
 
 # Adds a "Use on this computer" sign-in. With it set, the web server accepts connections from this computer only.

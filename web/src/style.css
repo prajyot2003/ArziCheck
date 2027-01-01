@@ -379,6 +379,7 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
   transition: width 0.45s var(--glide), border-radius 0.3s, box-shadow 0.3s;
 }
 .chat.open { width: 400px; border-radius: 20px; box-shadow: 0 16px 50px #2d332445; }
+.chat.guide:not(.open) { width: 262px; }
 .chat h2 { font-size: 18px; }
 .chat form { display: grid; grid-template-columns: 1fr auto auto; align-items: end; gap: 10px; padding: 6px; }
 .chat textarea:not(#_) { field-sizing: content; min-height: 44px; max-height: 130px; margin: 0; padding: 10px 0 10px 16px; background: none; border: 0; outline: none; resize: none; }
@@ -399,6 +400,8 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
 .log p { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.45; }
 .log .operator { justify-self: end; max-width: 88%; padding: 9px 15px; background: #e9ece2; border-radius: 14px 14px 3px; }
 .log .failed { color: var(--red); }
+.from { display: grid; gap: 8px; margin-top: 12px; padding-left: 12px; border-left: 2px solid var(--line); font-size: 14px; line-height: 1.35; }
+.from span { display: block; color: var(--soft); }
 .log .stage { color: var(--soft); }
 .rules-say { display: grid; grid-template-columns: 18px 1fr; gap: 8px; margin-top: 10px; font-size: 15px; font-weight: 600; }
 .rules-say.READY { color: var(--green); }
@@ -513,6 +516,7 @@ aside { position: sticky; top: 96px; display: grid; gap: 40px; }
   .problems li { padding: 18px; }
   .chat { right: 12px; bottom: 12px; }
   .chat:not(.open) { width: 150px; }
+  .chat.guide:not(.open) { width: 230px; }
   .chat.open { width: calc(100vw - 24px); }
   .chat kbd { display: none; }
 }
