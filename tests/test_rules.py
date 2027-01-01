@@ -173,3 +173,30 @@ def test_domicile_education_only():
     docs = [doc("pan", dob="2001-04-12"), doc("school_certificate", dob="2001-04-12", doc_date="2010-04-01"),
             doc("self_declaration", signed=True, attestation=None)]
     assert check(docs, "DL-DOMICILE")[1] == {"DOC_MISSING", "EDUCATION_ONLY_RESIDENCE"}
+
+
+def test_the_two_sides_of_an_aadhaar_card_are_one_paper():
+    front = doc("aadhaar", file="front.jpg", photo=True, dob="2001-04-12", pin_code=None, doc_date="2015-03-12", number_ends=["9012"])
+    back = doc("aadhaar", file="back.jpg", photo=True, name=None, guardian_name="Ramesh Prasad", number_ends=["2345", "9012"])
+    rest = income_docs()[1:]
+    rest[0]["name"] = "Ramesh Prasad"  # the father, named only on the back
+    for sides in ([front, back], [back, front]):
+        assert check(sides + rest) == ("READY", set())
+        assert check([sides[0], sides[1] | {"attestation": "none"}] + rest) == ("NEEDS_HUMAN", {"UNREADABLE"})
+
+    # Alone, or with the back of someone else's card, the message names the missing side.
+    assert check([front] + rest)[1] == {"SIDE_MISSING", "FAMILY_NOT_CONFIRMED"}
+    assert check([back] + rest) == ("NEEDS_HUMAN", {"SIDE_MISSING"})
+    assert check([front, back | {"number_ends": ["4444"]}] + rest) == ("NEEDS_HUMAN", {"SIDE_MISSING"})
+    assert check([front, back | {"number_ends": []}] + rest) == ("NEEDS_HUMAN", {"SIDE_MISSING"})
+
+    # An old and a new copy of one card: the address that is not on the form still shows.
+    old = back | {"name": "Pooja Kumari", "dob": "2001-04-12", "pin_code": "110058"}
+    assert check([front | {"pin_code": "110085"}, old] + rest)[1] == {"ADDRESS_MISMATCH"}
+
+
+def test_an_aadhaar_front_alone_asks_for_the_back_once():
+    docs = [doc("aadhaar", photo=True, dob="2001-04-12", pin_code=None)]
+    result = check_bundle("DL-INCOME", FORM, AS_OF, docs, {"attestation": "self"})
+    asked = [i["requirement"] for i in result["issues"] if i["code"] == "SIDE_MISSING"]
+    assert asked == ["present_address_proof", "permanent_address_proof"]

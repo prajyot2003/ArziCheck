@@ -13,4 +13,5 @@ EXPIRED: Replace it with a valid document.
 SELF_DECLARATION_INCOMPLETE: Correct the self-declaration and have the applicant sign it. If the family has other income, add proof of it.
 ATTESTATION_MISSING: Get this copy attested the way the office requires, then upload it again.
 FAMILY_NOT_CONFIRMED: Check by hand that this person is in the applicant's family, or add income proof of the parent or spouse named on the ID proof.
+SIDE_MISSING: Add a photo of the other side of the same card, then check again. Its number must be readable in both photos, because that shows they belong together.
 UNREADABLE: Upload a clearer copy, or check this by hand on the original paper.
