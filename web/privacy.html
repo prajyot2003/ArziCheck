@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f2" />
+    <title>Privacy, ArziCheck</title>
+    <link rel="stylesheet" href="/node_modules/@fontsource-variable/anek-latin/wdth.css" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main class="prose">
+      <p><a href="/">ArziCheck</a></p>
+      <h1>Privacy</h1>
+      <p class="lead">What ArziCheck keeps, who else sees it, and when it is deleted.</p>
+
+      <h2>Customers</h2>
+      <p>An operator, for example at a Common Service Centre, adds your papers to ArziCheck only after you agree.</p>
+      <ul>
+        <li><b>Kept for a few days:</b> your name, date of birth, PIN codes, what your papers say, the result of the check, and the operator's notes and questions.</li>
+        <li><b>Not kept:</b> photos. The text is read and the photo is dropped.</li>
+        <li><b>Hidden:</b> Aadhaar and other long numbers are covered before the text is saved or sent.</li>
+        <li><b>Deleted:</b> 7 days after the last change or, once the application is filed, 7 days after the certificate is due. Ask the operator to delete it sooner, and it is deleted at once. The database's own backup keeps it for up to 6 hours more.</li>
+        <li><b>May stay with the operator:</b> if they keep a register in Google Sheets, it has your name, the certificate, its status and dates, and the operator's note.</li>
+      </ul>
+
+      <h2>Operators</h2>
+      <ul>
+        <li><b>Signing in with Google</b> gives ArziCheck your email address. It is used to check that you are allowed in and to keep your applications apart from other people's. A cookie keeps you signed in for 12 hours.</li>
+        <li><b>Connecting Google Sheets</b> is your choice. ArziCheck can then make one sheet and write your register in it. It can't see your other files. The permission is stored encrypted until you press Disconnect, which also gives it back to Google.</li>
+        <li><b>Nothing from your Google account</b> is sold, used for advertising or sent to the AI service. ArziCheck follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use rules.</li>
+      </ul>
+
+      <h2>The demo</h2>
+      <p>It needs no account and uses only made-up people and papers. A cookie keeps your demo open for 12 hours.</p>
+
+      <h2>Who else handles the data</h2>
+      <ul>
+        <li><b>Groq</b>, in the United States, runs the AI model. It gets the text of the papers, with long numbers hidden. When an operator asks the assistant something, it also gets the question, the file names and the result of the check. Groq <a href="https://console.groq.com/docs/your-data">doesn't keep these by default</a>, but may keep some for up to 30 days to look into errors or abuse.</li>
+        <li><b>Neon</b> stores the database, in Singapore.</li>
+        <li><b>Google Cloud</b> runs the server, in Mumbai. Its log has visitors' IP addresses and is kept for 30 days.</li>
+      </ul>
+      <p>ArziCheck also logs how long each AI request took and what it cost. That log has no names and no text from papers.</p>
+
+      <h2>Questions</h2>
+      <p>ArziCheck is run by <a href="https://github.com/prajyot2003">prajyot2003</a>. It is not a government service. Write to the support address that Google shows when you sign in, or <a href="https://github.com/prajyot2003/ArziCheck/issues">open an issue on GitHub</a>. Issues are public, so leave personal details out.</p>
+      <p class="quiet">Last changed on 1 January 2027.</p>
+    </main>
+  </body>
+</html>

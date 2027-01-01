@@ -41,9 +41,10 @@ To sign in, the app asks Google only for the email address.
 
 ## Turn on the Google Sheets register
 
-With Google sign-in on, operators see **Connect Google Sheets** on their list of applications. It needs one more step from you:
+With Google sign-in on, operators see **Connect Google Sheets** on their list of applications. It needs two more steps from you:
 
-- In Google Auth Platform open **Audience** and press **Publish app**, so that the status is "In production". While it is "Testing", only the test users you list can connect, and [Google ends their permission after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration).
+- In Google Auth Platform open **Branding**. Under **App domain** enter the address of your site as the home page, and the same address with `/privacy.html` at the end as the privacy policy. Google doesn't let you publish without them. Press **Save**.
+- Open **Audience** and press **Publish app**, so that the status is "In production". While it is "Testing", only the test users you list can connect, and [Google ends their permission after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration).
 
 The app asks for one permission, `drive.file`: it can make a sheet and change that sheet, and can't see the operator's other files. Google counts this as a [non-sensitive permission](https://developers.google.com/workspace/sheets/api/scopes), which needs no review of how the app uses it. `deploy.sh` turns on the Sheets API.
 
