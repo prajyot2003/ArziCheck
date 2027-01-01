@@ -100,6 +100,12 @@ i.busy::after { content: ""; display: block; width: 30%; height: 100%; backgroun
 main { padding: clamp(28px, 5vw, 56px) var(--side) 96px; }
 main > .error { margin-bottom: 24px; }
 
+/* the privacy page, web/privacy.html */
+.prose { display: grid; gap: 16px; font-size: 18px; }
+.prose > * { max-width: 38em; }
+.prose h2 { margin-top: 32px; }
+.prose li { margin-bottom: 10px; }
+
 /* the file cover */
 .cover { container-type: inline-size; display: grid; place-items: center; padding: 32px 0; }
 .cover, .filed {
