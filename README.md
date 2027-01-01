@@ -141,6 +141,7 @@ Everyone sees only their own applications, and each demo visitor gets a workspac
 
 - A photo is opened in memory, its printed text is read by [RapidOCR](https://github.com/RapidAI/RapidOCR) inside the app, and the photo is dropped. ArziCheck keeps no copy and never sends it to the LLM. (The web framework may hold a large upload in a temporary file for the seconds it takes to read.)
 - A sideways or upside-down photo is turned upright first, so that a long number stays in one row.
+- The front and the back of an Aadhaar card can be two photos. They count as one paper when both show the same last 4 digits and nothing on them disagrees. If only one side is there, the checklist asks for the other one.
 - Numbers are masked before the text is saved or sent. In a photo, a row that is only a long number is masked even when parts of it were misread. If a photo looks like an Aadhaar card and no number was found to mask, the whole document is held back.
 - Text the reader is unsure of becomes `[unreadable]`. If that is most of the page, the operator is asked for a better photo and nothing is sent.
 - Unread details give NEEDS_HUMAN, never READY.
@@ -176,6 +177,7 @@ This follows the ideas of India's Digital Personal Data Protection Act, 2023. It
 | EXPIRED | Document is past its validity date |
 | SELF_DECLARATION_INCOMPLETE | Unsigned, or declared income is more than 5% away from the family's salary slips |
 | ATTESTATION_MISSING | Copies not attested the way the operator's office requires |
+| SIDE_MISSING | An Aadhaar photo shows only the front or only the back of the card |
 | UNREADABLE | A field needed for a check couldn't be read |
 
 ## Not checked yet

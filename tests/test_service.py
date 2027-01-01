@@ -20,7 +20,7 @@ from pydantic import ValidationError
 from agent import extract, photo, service, workflow
 from agent.extract import KIND_WORDS, DocFields, drop_unprinted, mask_aadhaar, printed_kind
 from agent.logs import Redacted
-from agent.photo import UnreadablePhoto, hide_number_rows, read_photo
+from agent.photo import UnreadablePhoto, hide_number_rows, read_photo, readable
 from agent.store import Store, meta
 from tests.specimen_reader import read_specimen
 
@@ -280,10 +280,21 @@ def test_misread_aadhaar_numbers_are_hidden_too():
         masked = mask_aadhaar(number)
         assert "1234" not in masked and masked.endswith("9012"), masked
     assert mask_aadhaar("- 110085\n1234 5678 9012").startswith("- 110085")
+    assert mask_aadhaar("1234\n5678\n9012") == "XXXX XXXX 9012"  # split over rows
 
 
-def photo_of(rows, turn=0):
+@pytest.mark.parametrize("above", ["DOB: 14/08/1996", "DOB: 14-08-1996", "Year of Birth : 1996"])
+@pytest.mark.parametrize("number", ["1234 5678 9012", "1234 56789012", "9123 4567 8901 9012"])
+def test_the_birth_year_above_an_aadhaar_number_is_not_part_of_it(above, number):
+    assert mask_aadhaar(f"{above}\n{number}") == f"{above}\nXXXX XXXX 9012"
+
+
+def photo_of(rows, turn=0, edge=""):
+    """A picture of some rows of text. "edge" is printed sideways along the left side, as the issue date is on an Aadhaar card."""
     page = Image.new("RGB", (1000, 120 + 90 * len(rows)), "white")
+    strip = Image.new("RGB", (page.height, 50), "white")
+    ImageDraw.Draw(strip).text((60, 8), edge, fill="black", font=ImageFont.load_default(26))
+    page.paste(strip.rotate(90, expand=True), (0, 0))
     for n, row in enumerate(rows):
         ImageDraw.Draw(page).text((80, 60 + 90 * n), row, fill="black", font=ImageFont.load_default(44))
     out = io.BytesIO()
@@ -299,6 +310,39 @@ def test_a_number_is_hidden_whichever_way_the_photo_is_turned(api, monkeypatch, 
     assert send(api, sid, ("card.jpg", card)).json()["documents"][-1]["numberHidden"] is True
     rows = workflow.store.get(sid, "operator")["documents"][-1]["text"].splitlines()
     assert (rows[0], rows[-1]) == ("Pooja Kumari", "XXXX XXXX 9012")
+
+
+FRONT = photo_of(["Government of India", "Pooja Kumari", "DOB: 12/04/2001", "FEMALE", "1234 5678 9012"], edge="Aadhaar no. issued: 12/03/2015")
+BACK = photo_of(["Unique Identification Authority of India", "D/O Ramesh Prasad, H.No. 1,", "Delhi - 110085", "1234 5678 9012"], edge="Details as on: 14/02/2024")
+
+
+def test_two_photos_of_one_aadhaar_card_are_one_paper(api, monkeypatch):
+    """The back has no name or date of birth and the front has no PIN code, so both used to be called unreadable, however clear they were."""
+    monkeypatch.setattr(service, "read_photo", read_photo)
+    rest = [p for p in sorted((BUNDLES / "b001").glob("*.txt")) if p.stem != "aadhaar"]
+    sid = start(api, "b001", rest)
+    send(api, sid, ("front.jpg", FRONT))
+    lines = workflow.store.get(sid, "operator")["documents"][-1]["text"].splitlines()
+    assert lines[1] == "Pooja Kumari" and lines[2].endswith("12/04/2001") and lines[-1].endswith("12/03/2015")  # each on its own row
+    items = check(api, sid)["result"]["items"]
+    assert {i["requirementId"] for i in items if i.get("issueCode") == "SIDE_MISSING"} == {"present_address_proof"}
+
+    send(api, sid, ("back.jpg", BACK))
+    items = check(api, sid)["result"]["items"]
+    assert [i["evidence"] for i in items if i["status"] != "ok"] == [
+        "front.jpg + back.jpg: could not read in the photo that it is self-attested, look at the paper"]
+
+
+def test_a_sure_date_in_an_unsure_line_is_kept():
+    def line(text, scores):
+        return readable(text, sum(scores) / len(scores), [(c, s, None) for c, s in zip(text.replace(" ", ""), scores, strict=True)])
+
+    date = [0.98] * 10
+    assert line("ae 09t/008 14/08/1996", [0.2] * 9 + date) == "[unreadable] 14/08/1996"  # जन्म तिथि/DOB: in a photo with glare
+    assert line("羽图 DOB：14／08／1996", [0.1] * 6 + date) == "[unreadable] 14/08/1996"
+    assert line("ae 09t/008 14/08/1996", [0.2] * 9 + [0.98] * 9 + [0.5]) == "[unreadable]"  # the last digit is a guess
+    assert line("1234 5678 9012", [0.7] * 12) == "[unreadable]"
+    assert line("DOB：14／08／1996", [0.98] * 14) == "DOB:14/08/1996"
 
 
 def test_a_row_that_is_only_a_misread_number_is_hidden():

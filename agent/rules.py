@@ -25,6 +25,7 @@ SEVERITY = {
     "SELF_DECLARATION_INCOMPLETE": "block",
     "ATTESTATION_MISSING": "block",
     "FAMILY_NOT_CONFIRMED": "needs_human",
+    "SIDE_MISSING": "needs_human",
     "UNREADABLE": "needs_human",
 }
 
@@ -49,13 +50,59 @@ def rupees(n):
     return "Rs " + re.sub(r"(\d)(?=(\d\d)+\d$)", r"\1,", str(n))
 
 
+# --- an Aadhaar card photographed one side at a time: the name and date of birth are on the front, the address on the back ---
+
+def same_card(a, b):
+    """Two Aadhaar papers that show the same number and don't contradict each other."""
+    def agree(x, y):
+        return not x or not y or x == y
+    return (a["doc_type"] == b["doc_type"] == "aadhaar" and bool({*a.get("number_ends", ())} & {*b.get("number_ends", ())})
+            and agree(norm_name(a["name"] or ""), norm_name(b["name"] or ""))
+            and agree(a["dob"], b["dob"]) and agree(a["pin_code"], b["pin_code"]))
+
+
+def join_sides(docs):
+    """Make one paper of the two sides of a card, so that neither photo is asked for what is printed on the other side."""
+    out = []
+    for d in docs:
+        n = next((n for n, other in enumerate(out) if same_card(other, d)), None)
+        if n is None:
+            out.append(d)
+            continue
+        a = out[n]
+        out[n] = {k: a[k] or d[k] for k in a} | {
+            "file": f"{a['file']} + {d['file']}",
+            "number_ends": [*a["number_ends"], *d["number_ends"]],
+            "doc_date": min(filter(None, (a["doc_date"], d["doc_date"])), default=None),
+            # A copy counts as attested only if both sides of it do.
+            "attestation": "none" if "none" in (a["attestation"], d["attestation"]) else a["attestation"] or d["attestation"]}
+    return out
+
+
+def one_side(d):
+    """'front' or 'back' if that is all an Aadhaar photo seems to show. Two joined sides have " + " in the name, which an upload can't have."""
+    if d["doc_type"] != "aadhaar" or not d.get("photo") or " + " in d["file"]:
+        return None
+    if d["pin_code"]:
+        return None if d["name"] or d["dob"] else "back"
+    return "front" if d["name"] else None
+
+
+def other_side(req, d):
+    """Ask for the side that is missing, because a clearer copy of this one would not help."""
+    return issue("SIDE_MISSING", req, f"{d['file']}: no PIN code seen. On an Aadhaar card the address is on the back" if one_side(d) == "front"
+                 else f"{d['file']}: no name seen. On an Aadhaar card it is on the front")
+
+
 # --- checks: each takes (requirement id, matching documents, context) and returns a list of issues ---
 
 def name_matches_applicant(req, docs, ctx):
     want = ctx["form"]["name"]
     out = []
     for d in docs:
-        if not d["name"]:
+        if one_side(d) == "back":
+            out.append(other_side(req, d))
+        elif not d["name"]:
             out.append(issue("UNREADABLE", req, f"{d['file']}: name not readable"))
         elif norm_name(d["name"]) != norm_name(want):
             out.append(issue("NAME_MISMATCH", req, f"{d['file']}: '{d['name']}' does not match form name '{want}'"))
@@ -84,7 +131,7 @@ def income_is_of_family(req, docs, ctx):
 def pin_in_delhi(req, docs, ctx):
     pins = [d["pin_code"] for d in docs if d["pin_code"]]
     if not pins:
-        return [issue("UNREADABLE", req, "no PIN code readable on any address proof")]
+        return [other_side(req, d) for d in docs if one_side(d)] or [issue("UNREADABLE", req, "no PIN code readable on any address proof")]
     if not any(p.startswith("110") for p in pins):  # every Delhi PIN code starts with 110
         return [issue("OUTSIDE_DELHI", req, f"PIN code {', '.join(pins)} is not in Delhi")]
     return []
@@ -105,7 +152,7 @@ def addresses_match_form(req, docs, ctx):
     # operators see returns for those.
     allowed = set(ctx["form_pins"].values())
     return [issue("ADDRESS_MISMATCH", req, f"{d['file']}: PIN code {d['pin_code']} is not on the form ({', '.join(sorted(allowed))})")
-            if d["pin_code"] else issue("UNREADABLE", req, f"{d['file']}: PIN code not readable")
+            if d["pin_code"] else other_side(req, d) if one_side(d) else issue("UNREADABLE", req, f"{d['file']}: PIN code not readable")
             for d in docs if d["pin_code"] not in allowed]
 
 
@@ -168,7 +215,7 @@ def dob_matches_applicant(req, docs, ctx):
     prints_dob = ("aadhaar", "pan", "passport", "driving_licence", "birth_certificate")
     return [issue("DOB_MISMATCH", req, f"{d['file']}: date of birth {d['dob']} does not match form {want}")
             if d["dob"] else issue("UNREADABLE", req, f"{d['file']}: date of birth not readable")
-            for d in docs if d["dob"] != want and (d["dob"] or d["doc_type"] in prints_dob)]
+            for d in docs if d["dob"] != want and (d["dob"] or d["doc_type"] in prints_dob) and one_side(d) != "back"]
 
 
 # Bills, receipts, slips, certificates and lifetime IDs have no validity period, so a date the model reads as
@@ -219,8 +266,9 @@ def describe(d):
 
 def check_bundle(service, form, as_of, docs, settings, unread=()):
     """form: what the operator typed ({"name", "dob", "pin", "permanent_pin"}; the income certificate needs the PINs).
-    docs: extracted fields, with "photo": True for photos. unread: one message per document that could not be read.
+    docs: extracted fields, with "photo": True for photos and "number_ends" from agent/photo.py. unread: one message per document that could not be read.
     Returns the verdict, the issues, and the requirements that passed with their evidence."""
+    docs = join_sides(docs)
     card = load_card(service)
     form_pins = {"present_address_proof": form.get("pin"),
                  "permanent_address_proof": form.get("permanent_pin") or form.get("pin")}
@@ -233,7 +281,7 @@ def check_bundle(service, form, as_of, docs, settings, unread=()):
             issues.append(issue("DOC_MISSING", req["id"], f"needs one of: {', '.join(req['any_of']).replace('_', ' ')}"))
             continue
         found = [i for name in req.get("checks", []) for i in CHECKS[name](req["id"], matching, ctx)]
-        issues += found
+        issues += [i for n, i in enumerate(found) if i not in found[:n]]  # two checks can ask for the same missing side
         if not found:
             passed.append({"requirement": req["id"], "message": "; ".join(map(describe, matching))})
     found = [i for name in card["checks_all_documents"] for i in CHECKS[name]("all_documents", docs, ctx)]

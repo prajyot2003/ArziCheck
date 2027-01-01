@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, PastDate
 from agent import loop, sheets, workflow
 from agent.extract import mask_aadhaar
 from agent.logs import redact_server_logs
-from agent.photo import UnreadablePhoto, hide_number_rows, is_unmasked_aadhaar, read_photo
+from agent.photo import UnreadablePhoto, hide_number_rows, is_unmasked_aadhaar, number_ends, read_photo
 from agent.rules import load_card
 from agent.store import tool_calls
 from agent.workflow import ApiError, found, new_id, now
@@ -273,7 +273,7 @@ def to_document(filename, file):
         masked, problem = "", "the Aadhaar number could not be found and hidden, so this was not used. Upload a masked Aadhaar from myaadhaar.uidai.gov.in"
     return {"documentId": new_id("doc"), "file": name, "photo": photo, "kind": None, "problem": problem,
             "status": "unreadable" if problem else "uploaded", "numberHidden": bool(masked) and masked != text,
-            "text": masked or None, "fields": None}
+            "numberEnds": number_ends(masked), "text": masked or None, "fields": None}
 
 
 @app.post("/v1/sessions/{session_id}/documents")

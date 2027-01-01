@@ -53,7 +53,10 @@ application to the Delhi Revenue Department. Fill the JSON fields from what is p
 
 def mask_aadhaar(text):
     """Hide all but the last 4 digits of any Aadhaar number, virtual ID or other long number, such as a phone or account number."""
-    text = re.sub(r"(?<!\d)(?:\d{4}[\s-]{0,3}){2,3}(\d{4})(?!\d)", r"XXXX XXXX \1", text)
+    # First the numbers that stand on one row, then those split over rows. Otherwise the year of a date just above an Aadhaar
+    # number, as on the front of the card, counts as its first 4 digits and is hidden too.
+    for gap in (r"[^\S\n]|-", r"\s|-"):
+        text = re.sub(rf"(?<!\d)(?:\d{{4}}(?:{gap}){{0,3}}){{2,3}}(\d{{4}})(?!\d)", r"XXXX XXXX \1", text)
     # A photo can turn 1234 5678 9012 into 1234 5#78 9012, so also hide words side by side that add up to 8 digits or more.
     return re.sub(r"[^\s,./:()-]+(?: [^\s,./:()-]+)*", hide_digit_runs, text)
 
