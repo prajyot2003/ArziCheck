@@ -9,7 +9,7 @@ ArziCheck checks a Delhi Income or Domicile Certificate application before a cyb
 ## How it works
 
 1. **Ask.** The operator reads a short notice to the customer in Hindi. Without the customer's yes, no papers can be added.
-2. **Read.** The app itself reads the text in a photo (`agent/photo.py`). Aadhaar and other long numbers are masked, then only the text goes to an LLM, which returns typed fields (document type, name, date of birth, PIN code, dates, income, signature, attestation). The reply must fit a JSON schema and is validated with Pydantic. Any name, PIN code, amount or year that isn't in the text is dropped, and so is a document type that the text doesn't support. See `agent/extract.py`.
+2. **Read.** The app itself reads the text in a photo or a PDF (`agent/photo.py`). Aadhaar and other long numbers are masked, then only the text goes to an LLM, which returns typed fields (document type, name, date of birth, PIN code, dates, income, signature, attestation). The reply must fit a JSON schema and is validated with Pydantic. Any name, PIN code, amount or year that isn't in the text is dropped, and so is a document type that the text doesn't support. See `agent/extract.py`.
 3. **Check.** Plain Python rules compare those fields with the rule card for the service. The LLM never decides the verdict. See `agent/rules.py` and `data/rules/`.
 4. **Report.** A verdict and a checklist. Each problem names its requirement, the document it came from and what to do about it.
 5. **Approve.** A person approves the checklist before the application counts as ready to file. Approval stays closed while a problem is open, and needs a note when something couldn't be read. ArziCheck never files anything itself.
@@ -62,7 +62,7 @@ python -m evals.journeys v1                # score the assistant on 14 conversat
 | Path | What it holds |
 |---|---|
 | `agent/extract.py` | One LLM call per document, schema-validated fields |
-| `agent/photo.py` | Reads the text in a photo on this computer, or says it can't |
+| `agent/photo.py` | Reads the text in a photo or a PDF on this computer, or says it can't |
 | `agent/rules.py` | Rule checks, issue codes and the verdict |
 | `agent/check.py` | Reads a bundle, runs both steps, prints the problems |
 | `agent/service.py` | The agent's API |
@@ -140,9 +140,11 @@ Everyone sees only their own applications, and each demo visitor gets a workspac
 ## Photos and privacy
 
 - A photo is opened in memory, its printed text is read by [RapidOCR](https://github.com/RapidAI/RapidOCR) inside the app, and the photo is dropped. ArziCheck keeps no copy and never sends it to the LLM. (The web framework may hold a large upload in a temporary file for the seconds it takes to read.)
+- Each page of a PDF is turned into a picture (with [PDFium](https://github.com/pypdfium2-team/pypdfium2)) and read like a photo, so hidden text in a PDF has no effect. A page counts as one paper, so one PDF can hold all of a customer's papers, 12 in one application. Pages in a row with the same kind of paper count as one when nothing on them disagrees. Empty pages are left out.
+- A downloaded Aadhaar is locked with the first 4 letters of the name and the year of birth. ArziCheck opens it with the applicant's own details. Any other locked PDF is refused.
 - A sideways or upside-down photo is turned upright first, so that a long number stays in one row.
 - The front and the back of an Aadhaar card can be two photos. They count as one paper when both show the same last 4 digits and nothing on them disagrees. If only one side is there, the checklist asks for the other one.
-- Numbers are masked before the text is saved or sent. In a photo, a row that is only a long number is masked even when parts of it were misread. If a photo looks like an Aadhaar card and no number was found to mask, the whole document is held back.
+- Numbers are masked before the text is saved or sent, the enrolment number on an Aadhaar letter included. In a photo, a row that is only a long number is masked even when parts of it were misread. If a photo looks like an Aadhaar card and no number was found to mask, the whole document is held back.
 - Text the reader is unsure of becomes `[unreadable]`. If that is most of the page, the operator is asked for a better photo and nothing is sent.
 - Unread details give NEEDS_HUMAN, never READY.
 
@@ -199,7 +201,7 @@ A session moves only along these states, and the agent refuses anything else:
 | `POST /api/applications` | Starts a session: `{serviceHint, applicant: {name, dob, pin, permanentPin?}, consent: true}` |
 | `GET /api/applications/{sessionId}` | The session: state, documents, progress, result, approvals, the day it is deleted |
 | `DELETE /api/applications/{sessionId}` | Deletes it now |
-| `POST /api/applications/{sessionId}/documents` | Adds files (multipart `files`): JPG, PNG or `.txt`. The answer comes once the photos are read |
+| `POST /api/applications/{sessionId}/documents` | Adds files (multipart `files`): PDF, JPG, PNG or `.txt`. The answer comes once they are read |
 | `DELETE /api/applications/{sessionId}/documents/{documentId}` | Removes one |
 | `POST /api/applications/{sessionId}/check` | Starts a check and returns at once; the screen asks for the session every 2 seconds |
 | `POST /api/applications/{sessionId}/approvals/{approvalId}` | `{decision: "approve" or "reject", note}` |
@@ -212,7 +214,7 @@ A session moves only along these states, and the agent refuses anything else:
 
 ## Not built yet
 
-- PDFs, HEIC photos, Hindi-only documents and handwriting. A document like that is reported as not readable.
+- HEIC photos, Hindi-only documents and handwriting. A document like that is reported as not readable.
 - Domicile screens, and answers from the official pages beyond the rule card.
 - Deficiency memos and grievances after filing.
 - Confidence scores per field, and correcting a misread field on screen.

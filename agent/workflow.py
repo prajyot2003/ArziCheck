@@ -134,7 +134,7 @@ def check_result(session, as_of):
     settings = yaml.safe_load(SETTINGS.read_text(encoding="utf-8"))
     a = session["applicant"]
     form = {"name": a["name"], "dob": a["dob"], "pin": a["pin"], "permanent_pin": a["permanentPin"]}
-    docs = [{"file": d["file"], "photo": d.get("photo", False), "number_ends": d.get("numberEnds", []), **d["fields"]}
+    docs = [{"file": d["file"], "photo": d.get("photo", False), "number_ends": d.get("numberEnds", []), "pdf": d.get("pdf"), **d["fields"]}
             for d in session["documents"] if d["status"] == "read"]
     unread = [f"{d['file']}: {d['problem']}" for d in session["documents"] if d["status"] == "unreadable"]
     got = check_bundle(session["serviceId"], form, as_of, docs, settings, unread)

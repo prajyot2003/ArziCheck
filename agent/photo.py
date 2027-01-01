@@ -1,4 +1,4 @@
-"""Reads the printed text in a photo on this computer. The photo itself is never saved and never reaches the model.
+"""Reads the printed text in a photo or a PDF on this computer. The file itself is never saved and never reaches the model.
 
 The text recogniser (RapidOCR) is installed by pip with its model files, so it needs no account and no network.
 It reads English print. Hindi and handwriting come out as [unreadable].
@@ -11,7 +11,7 @@ from functools import cache
 from io import BytesIO
 from statistics import median
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageStat
 
 from agent.extract import apart_from_dates
 
@@ -43,6 +43,37 @@ def read_photo(data):
     if len(found) < 3 or sum(score >= SURE for _, _, score, _ in found) < len(found) / 2:
         raise UnreadablePhoto("most of the text could not be read. Take it again in good light, flat and in focus")
     return rows([(box, readable(*line)) for box, *line in found])
+
+
+def pdf_pages(data, password, most):
+    """The pages of a PDF as (page number, photo). They are read as photos even if the PDF holds text, so that only what a person would see counts."""
+    import pypdfium2
+    with one_at_a_time:  # PDFium can't do two things at once either
+        try:
+            try:
+                pdf = pypdfium2.PdfDocument(data)
+            except pypdfium2.PdfiumError as e:
+                if e.err_code != pypdfium2.raw.FPDF_ERR_PASSWORD:
+                    raise
+                pdf = pypdfium2.PdfDocument(data, password)
+            with pdf:
+                pdf.init_forms()  # or what was typed into a form doesn't show
+                pages = []
+                for n, page in enumerate(pdf, 1):
+                    image = page.render(scale=2500 / max(page.get_size())).to_pil().convert("RGB")
+                    if ImageStat.Stat(image.convert("L")).stddev[0] < 2:  # the empty back of a sheet. One short word gives 2.3
+                        continue
+                    if len(pages) == most:
+                        raise UnreadablePhoto(f"it has more pages than this application has room for ({most} more). Add only the pages that are needed")
+                    out = BytesIO()
+                    image.save(out, "JPEG", quality=95)
+                    pages.append((n, out.getvalue()))
+        except pypdfium2.PdfiumError as e:
+            raise UnreadablePhoto("it is locked with a password. Open it, print it to a new PDF and add that, or add a photo"
+                                  if e.err_code == pypdfium2.raw.FPDF_ERR_PASSWORD else "this is not a PDF that can be opened") from None
+    if not pages:
+        raise UnreadablePhoto("every page is empty")
+    return pages
 
 
 def readable(text, score, characters):

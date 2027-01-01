@@ -413,6 +413,42 @@ def test_photos_are_read_one_at_a_time(monkeypatch):
     assert most == [1, 1, 1, 1]
 
 
+def pdf_of(*pages):
+    """A scanned PDF. A page is a picture of some rows, or an empty sheet."""
+    first, *rest = [Image.open(io.BytesIO(photo_of(rows))) if rows else Image.new("RGB", (1000, 1400), "white") for rows in pages]
+    out = io.BytesIO()
+    first.save(out, "PDF", save_all=True, append_images=rest)
+    return out.getvalue()
+
+
+def test_a_downloaded_aadhaar_is_unlocked_with_the_applicants_details(api, monkeypatch):
+    """locked.pdf is a made-up Aadhaar letter with the password POOJ2001, as UIDAI would lock it."""
+    monkeypatch.setattr(service, "read_photo", read_photo)
+    letter = (Path(__file__).parent / "locked.pdf").read_bytes()
+    sid = start(api, "b001", [BUNDLES / "b001" / "salary_slip.txt"])
+    d = send(api, sid, ("eaadhaar.pdf", letter)).json()["documents"][-1]
+    assert (d["file"], d["status"], d["numberHidden"]) == ("eaadhaar.pdf", "uploaded", True)
+    text = workflow.store.get(sid, "operator")["documents"][-1]["text"]
+    assert "DOB: 12/04/2001" in text and "110085" in text and "XXXX XXXX 9012" in text
+    assert "5678" not in text and "12345" not in text  # the number, the virtual ID and the enrolment number
+
+    sid = start(api, "b003", [BUNDLES / "b003" / "salary_slip.txt"])  # someone else's application
+    refused = send(api, sid, ("eaadhaar.pdf", letter))
+    assert refused.status_code == 415 and "locked with a password" in refused.json()["error"]["message"]
+
+
+def test_each_page_of_a_pdf_is_a_paper(api, monkeypatch):
+    monkeypatch.setattr(service, "read_photo", lambda data: "Pooja Kumari")
+    sid = start(api, "b001", [BUNDLES / "b001" / "aadhaar.txt"])
+    names = lambda reply: [d["file"] for d in reply.json()["documents"]]
+    assert names(send(api, sid, ("all.pdf", pdf_of(["Bill"], [], ["Salary slip"])))) == ["aadhaar.txt", "all.pdf page 1", "all.pdf page 3"]
+    assert names(send(api, sid, ("all.pdf", pdf_of(["Bill"])))) == ["aadhaar.txt", "all.pdf"]  # the same name replaces every page
+    assert names(send(api, sid, ("all.pdf", pdf_of(*[["Bill"]] * 11)))) == ["aadhaar.txt"] + [f"all.pdf page {n}" for n in range(1, 12)]
+    full = send(api, sid, ("more.pdf", pdf_of(["Bill"])))
+    assert full.status_code == 415 and "room for (0 more)" in full.json()["error"]["message"]
+    assert "every page is empty" in send(api, sid, ("all.pdf", pdf_of([], []))).json()["error"]["message"]
+
+
 def test_photos_an_iphone_takes_on_the_page_all_have_one_name(api, monkeypatch):
     monkeypatch.setattr(service, "read_photo", lambda data: "Pooja Kumari")
     sid = start(api, "b001", [BUNDLES / "b001" / "aadhaar.txt"])

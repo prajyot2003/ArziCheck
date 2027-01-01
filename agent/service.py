@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, PastDate
 from agent import loop, sheets, workflow
 from agent.extract import mask_aadhaar
 from agent.logs import redact_server_logs
-from agent.photo import UnreadablePhoto, hide_number_rows, is_unmasked_aadhaar, number_ends, read_photo
+from agent.photo import UnreadablePhoto, hide_number_rows, is_unmasked_aadhaar, number_ends, pdf_pages, read_photo
 from agent.rules import load_card
 from agent.store import tool_calls
 from agent.workflow import ApiError, found, new_id, now
@@ -34,8 +34,8 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 READ_SAMPLES = DATA.parent / "var" / "samples"  # what the photos of the specimens say, read while the online image is built
 SAMPLES = {s["id"]: s for s in yaml.safe_load((DATA / "samples.yaml").read_text(encoding="utf-8"))}
 
-MAX_FILES = 8
-MAX_BYTES = {".txt": 50_000, ".jpg": 10_000_000, ".jpeg": 10_000_000, ".png": 10_000_000}  # accepted files and their size limits
+MAX_FILES = 12  # a page of a PDF counts as one. Reading a page online takes about 10 seconds, and a request may take 300
+MAX_BYTES = {".txt": 50_000, ".jpg": 10_000_000, ".jpeg": 10_000_000, ".png": 10_000_000, ".pdf": 30_000_000}  # accepted files and their size limits
 
 
 # --- errors: every one reaches the screen as {"error": {code, message, retryable, requestId}} ---
@@ -214,7 +214,7 @@ def read_sample(sample_id):
     documents = []
     for path in sorted(p for pattern in SAMPLES[sample_id]["photos"] for p in DATA.glob(pattern)):
         with path.open("rb") as f:
-            documents.append({**to_document(path.name, f), "specimen": True})
+            documents += [{**d, "specimen": True} for d in to_documents(path.name, f)]
     return documents
 
 
@@ -247,16 +247,34 @@ def delete_session(session_id: str, user: User):
     return {"deleted": True}
 
 
-def to_document(filename, file):
-    """An uploaded file to a document with masked text. A photo is read here and then dropped."""
+def upload_name(d):
+    """The name of the file a document came from. The pages of one PDF share it."""
+    return d.get("pdf") or d["file"]
+
+
+def to_documents(filename, file, session=None):
+    """An uploaded file to documents: one, or one for each page of a PDF, because customers' papers are often scanned into one file."""
     name = re.sub(r"[^\w\u0900-\u097f .()-]", "_", filename or "document")[-80:]  # \w leaves out Hindi vowel signs
     kind = os.path.splitext(name)[1].lower()
     if kind not in MAX_BYTES:
-        raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: use a JPG or PNG photo. PDF and HEIC files can't be read yet.")
+        raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: use a PDF, or a JPG or PNG photo. HEIC files can't be read yet.")
     raw = file.read(MAX_BYTES[kind] + 1)
     if len(raw) > MAX_BYTES[kind]:
         raise ApiError(413, "FILE_TOO_LARGE", f"{name}: larger than {MAX_BYTES[kind] // 1000:,} KB.")
-    photo = kind != ".txt"
+    if kind != ".pdf":
+        return [to_document(name, raw, photo=kind != ".txt")]
+    a, room = session["applicant"], MAX_FILES - sum(upload_name(d) != name for d in session["documents"])
+    # UIDAI locks a downloaded Aadhaar with the first 4 letters of the name and the year of birth.
+    password = re.sub(r"\s", "", a["name"])[:4].upper() + a["dob"][:4]
+    try:
+        pages = pdf_pages(raw, password, room)
+    except UnreadablePhoto as e:
+        raise ApiError(415, "UNSUPPORTED_FILE", f"{name}: {e}.") from None
+    return [{**to_document(f"{name} page {n}" if len(pages) > 1 else name, page, photo=True), "pdf": name} for n, page in pages]
+
+
+def to_document(name, raw, photo):
+    """One paper with masked text. A photo is read here and then dropped."""
     problem = None
     try:
         text = read_photo(raw) if photo else raw.decode("utf-8")
@@ -283,18 +301,18 @@ def add_documents(session_id: str, files: list[UploadFile], user: User):
     session = found(workflow.store.get(session_id, user))
     workflow.refuse_without_consent(session)
     workflow.refuse_if_approved(session)  # before spending time on photos
-    new = [to_document(f.filename, f.file) for f in files]
+    new = [d for f in files for d in to_documents(f.filename, f.file, session)]
     with workflow.store.edit(session_id, user) as s:
         workflow.reopen(found(s))
         taken = {d["file"] for d in s["documents"]}
         for d in new:  # an iPhone calls every photo taken from a web page image.jpg, so there the same name is another paper
             stem, kind = os.path.splitext(d["file"])
             for n in range(2, MAX_FILES + 2):
-                if stem.lower() == "image" and d["file"] in taken:
+                if stem.lower() == "image" and not d.get("pdf") and d["file"] in taken:
                     d["file"] = f"{stem} {n}{kind}"
             taken.add(d["file"])
-        names = {d["file"] for d in new}
-        s["documents"] = [d for d in s["documents"] if d["file"] not in names] + new  # same name = corrected copy
+        names = {upload_name(d) for d in new}
+        s["documents"] = [d for d in s["documents"] if upload_name(d) not in names] + new  # same name = corrected copy
         if len(s["documents"]) > MAX_FILES:
             raise ApiError(413, "TOO_MANY_FILES", f"An application can have at most {MAX_FILES} documents.")
         return view(s)

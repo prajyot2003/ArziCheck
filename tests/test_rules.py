@@ -1,6 +1,6 @@
 """Rule checks on hand-written fields, no LLM needed: python -m pytest"""
 from agent.extract import blank_signature_line
-from agent.rules import check_bundle
+from agent.rules import check_bundle, join_sides
 
 FORM = {"name": "Pooja Kumari", "dob": "2001-04-12", "pin": "110085"}
 AS_OF = "2026-12-15"
@@ -152,6 +152,18 @@ def test_details_missing_from_an_id_or_address_proof_need_a_human():
         docs = income_docs()
         docs[n][key] = None
         assert check(docs) == ("NEEDS_HUMAN", {"UNREADABLE"})
+
+
+def test_pages_in_a_row_in_one_pdf_are_one_paper():
+    form = doc("self_declaration", file="all.pdf page 2", pdf="all.pdf", photo=True, number_ends=[], declared_annual_income=264000, signed=False)
+    signature = doc("self_declaration", file="all.pdf page 3", pdf="all.pdf", photo=True, number_ends=[], name=None, pin_code=None, signed=True)
+    assert [d["file"] for d in join_sides([form, signature])] == ["all.pdf page 2 + page 3"]
+    assert join_sides([form, signature])[0]["signed"] is True
+    other = signature | {"name": "Ramesh Prasad"}
+    for apart in ([form, other], [form, signature | {"pdf": "more.pdf"}], [form, doc("salary_slip"), signature], [doc("self_declaration")] * 2):
+        assert len(join_sides(apart)) == len(apart)
+    side = doc("aadhaar", pdf="all.pdf", number_ends=["9012"])
+    assert len(join_sides([side, side | {"number_ends": ["3456"]}])) == 2  # two people's cards
 
 
 def test_a_photo_cannot_prove_that_a_signature_is_missing():

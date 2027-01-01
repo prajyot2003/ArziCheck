@@ -92,15 +92,15 @@ export default function Application({ session: s, demo, busy, run, remove }: Pro
           <li className="add">
             <label>
               <b>{over ? "Drop them here" : s.documents.length ? "Add papers" : "Add the applicant's papers"}</b>
-              <span>Choose photos or drop them on this page. JPG, PNG or a .txt specimen. The same file name replaces the earlier copy.</span>
-              <input type="file" multiple accept=".jpg,.jpeg,.png,.txt" disabled={busy}
+              <span>Choose files or drop them on this page. PDF, JPG, PNG or a .txt specimen. One PDF can hold all the papers. The same file name replaces the earlier copy.</span>
+              <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.txt" disabled={busy}
                 onChange={(e) => { upload(e.target.files!); e.target.value = ""; }} /* so choosing the same file again still counts */ />
             </label>
           </li>
         )}
       </ul>
       <div aria-live="polite">
-        {uploading && <p>Reading the text in the photos. One photo can take 10 seconds or more, so please wait. The photos are not saved, and only the text goes to the AI model, with long numbers hidden.</p>}
+        {uploading && <p>Reading the text. One photo, or one page of a PDF, can take 10 seconds or more, so please wait. The files are not saved, and only the text goes to the AI model, with long numbers hidden.</p>}
         {checking && s.progress && (
           <label className="progress">
             {s.progress.done < s.progress.total ? `Reading paper ${s.progress.done + 1} of ${s.progress.total}` : "Checking the rules"}
