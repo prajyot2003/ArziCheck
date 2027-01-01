@@ -345,6 +345,32 @@ def test_a_sure_date_in_an_unsure_line_is_kept():
     assert line("DOB：14／08／1996", [0.98] * 14) == "DOB:14/08/1996"
 
 
+def test_a_slash_missing_from_a_birth_date_is_put_back():
+    def sure(text):
+        return readable(text, 0.95, [])
+
+    for text in ("fa/DOB:14/08/1996", "fa/DOB:1408/1996", "fa/DOB:14/081996", "fa/DOB:14081996"):
+        assert mask_aadhaar(sure(text)) == "fa/DOB:14/08/1996", text
+    for text in ("DOB: 14/08/1996", "Receipt No. 1408/1996", "1408 1996 2005", "DOB: 1408 1996 2005", "DOB: 1996"):
+        assert sure(text) == text
+
+
+def test_no_line_of_an_upright_page_is_turned_around(monkeypatch):
+    """The recogniser took clear lines such as "जन्म तिथि/DOB: 14/08/1996" for upside down, and then could not read them."""
+    rows = ["Pooja Kumari", "Date of Birth: 12/04/2001", "FEMALE", "XXXX XXXX 9012"]
+    upright, real = read_photo(photo_of(rows)), photo.read_lines
+
+    def turns_one_line(image, turn_lines):
+        found = real(image, turn_lines)
+        if turn_lines:
+            box, _, _, characters = found[1]
+            found[1] = (box, "1007/80/21 :Y+", 0.4, [(c, 0.4, place) for c, _, place in reversed(characters)])
+        return found
+
+    monkeypatch.setattr(photo, "read_lines", turns_one_line)
+    assert read_photo(photo_of(rows)) == upright and "12/04/2001" in upright
+
+
 def test_a_row_that_is_only_a_misread_number_is_hidden():
     for row in ("0922   27291   2150", "0864   4412   2 2150", "0807   X XXXX 2150", "[unreadable]   4412   2150", "1234. 5678   2150"):
         assert hide_number_rows(row) == "XXXX XXXX 2150", row
@@ -370,7 +396,7 @@ def test_photos_are_read_one_at_a_time(monkeypatch):
         most.append(len(at_once))
         time.sleep(0.02)
         at_once.pop()
-        return SimpleNamespace(txts=())
+        return []
 
     monkeypatch.setattr(photo, "recognise", recognise)
     with ThreadPoolExecutor(4) as people:

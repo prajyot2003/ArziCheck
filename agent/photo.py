@@ -30,6 +30,7 @@ def recogniser():
     from rapidocr import RapidOCR  # slow to import, so only when the first photo arrives
     # Without a number, onnxruntime counts physical cores, and the two processors of the online server can be one core.
     return RapidOCR(params={"Global.log_level": "error", "Global.return_word_box": True, "Global.return_single_char_box": True,
+                            "Global.text_score": 0,
                             "EngineConfig.onnxruntime.intra_op_num_threads": os.cpu_count()})
 
 
@@ -37,9 +38,9 @@ def read_photo(data):
     """Photo bytes to text, row by row. Raises UnreadablePhoto instead of returning a guess."""
     with one_at_a_time:
         found = recognise(data)
-    if len(found.txts or ()) < 3 or sum(score >= SURE for score in found.scores) < len(found.scores) / 2:
+    if len(found) < 3 or sum(score >= SURE for _, _, score, _ in found) < len(found) / 2:
         raise UnreadablePhoto("most of the text could not be read. Take it again in good light, flat and in focus")
-    return rows([(box, readable(*line)) for box, *line in zip(found.boxes, found.txts, found.scores, found.word_results)])
+    return rows([(box, readable(*line)) for box, *line in found])
 
 
 def readable(text, score, characters):
@@ -49,10 +50,24 @@ def readable(text, score, characters):
     """
     if score >= SURE:
         # Next to Hindi the recogniser may pick wide Chinese punctuation, as in DOB：14／08／1996. NFKC makes it plain.
-        return unicodedata.normalize("NFKC", text)
+        text = unicodedata.normalize("NFKC", text)
+        # It can also miss a thin slash. Put it back after the word DOB or Birth, or 14081996 is hidden as a long number.
+        return re.sub(r"(D[O0]B\W*|Birth\W*)([0-3]\d)/?([01]\d)/?((?:19|20)\d\d)(?!\d)", r"\1\2/\3/\4", text, flags=re.IGNORECASE)
     sure = unicodedata.normalize("NFKC", "".join(c if s >= SURE else "?" for c, s, _ in characters))
     date = re.search(r"(?<![\d/])\d\d/\d\d/\d{4}(?![\d/])", sure)
     return f"[unreadable] {date.group()}" if date else "[unreadable]"
+
+
+def read_lines(image, turn_lines):
+    """Every line found: its box, text, score and characters. With turn_lines the recogniser may turn a line around to read it."""
+    got = recogniser()(image, use_cls=turn_lines)
+    return list(zip(got.boxes, got.txts, got.scores, got.word_results)) if got.txts else []
+
+
+def direction(line):
+    """How far a line runs across and down, from its first character to its last, top left corners."""
+    boxes = [box for _, _, box in line[3] if box is not None]
+    return (boxes[-1][0][0] - boxes[0][0][0], boxes[-1][0][1] - boxes[0][0][1]) if len(boxes) > 1 else (0, 0)
 
 
 def way_up(lines):
@@ -61,12 +76,7 @@ def way_up(lines):
     The recogniser reads each line whichever way it runs, but rows() needs them level: otherwise the parts of an Aadhaar
     number end up in the wrong order or on different rows, and are not hidden.
     """
-    across = down = 0
-    for line in lines:
-        boxes = [box for _, _, box in line if box is not None]
-        if len(boxes) > 1:  # from the first word of the line to its last, top left corners
-            across += boxes[-1][0][0] - boxes[0][0][0]
-            down += boxes[-1][0][1] - boxes[0][0][1]
+    across, down = (sum(part) for part in zip((0, 0), *map(direction, lines)))
     if abs(across) >= abs(down):
         return Image.Transpose.ROTATE_180 if across < 0 else None
     return Image.Transpose.ROTATE_90 if down > 0 else Image.Transpose.ROTATE_270
@@ -81,10 +91,13 @@ def recognise(data):
     image.thumbnail((2500, 2500))
     if min(image.size) < 32:  # the recogniser fails on a strip like this
         raise UnreadablePhoto("it is too small to read. Take it again with the whole paper in view")
-    found = recogniser()(image)
-    if turn := way_up(found.word_results if found.txts else ()):
-        found = recogniser()(image.transpose(turn))
-    return found
+    found = read_lines(image, turn_lines=True)
+    turn = way_up(found)
+    # The recogniser takes some lines that start in Hindi, such as "जन्म तिथि/DOB: 14/08/1996", for upside down on an upright
+    # page, turns them and then can't read them. Read the page again without that when a line runs backwards.
+    if turn or any(across < -abs(down) for across, down in map(direction, found)):
+        found = read_lines(image.transpose(turn) if turn else image, turn_lines=False)
+    return [line for line in found if line[2] >= 0.5]  # below that it is mostly not text at all
 
 
 def rows(pieces):
