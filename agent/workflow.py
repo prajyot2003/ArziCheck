@@ -125,7 +125,7 @@ def delete_old():
 # --- the check ---
 
 def rules_version(card):
-    return str(card["sources"]["dept"]["fetched"])
+    return str(max(s["fetched"] for s in card["sources"].values()))
 
 
 def check_result(session, as_of):
@@ -153,7 +153,7 @@ def check_result(session, as_of):
         "items": items,
         "summary": {s: sum(i["status"] == s for i in items) for s in ("ok", "issue", "missing", "unsure")},
         "office": {"applyAt": card["apply_at"], "timeLimitDays": card["time_limit_days"],
-                   "timeLimitSource": card["sources"]["dept"]["url"]},
+                   "timeLimitSource": card["sources"]["edistrict"]["url"]},
         "operatorSettings": settings,
         "sources": [s["url"] for s in card["sources"].values()],
     }

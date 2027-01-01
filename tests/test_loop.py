@@ -97,8 +97,8 @@ def test_filing_is_only_proposed_and_a_person_records_it(api, ask):
     assert len(s["approvals"]) == 2  # a corrected card replaces the one still open
     s = decide(api, sid, s["approvals"][1]["approvalId"]).json()
     assert (s["state"], s["entry"]["status"], s["entry"]["filedOn"]) == ("SUBMITTED", "filed", today)
-    _, model = ask(sid, "kab tak aayega?", ("track_deadline", {}), "14 din mein.")
-    assert model.results()[0]["daysLeft"] == 14
+    _, model = ask(sid, "kab tak aayega?", ("track_deadline", {}), "21 din mein.")
+    assert model.results()[0]["daysLeft"] == 21
 
 
 def test_turning_down_the_filing_card_keeps_the_approval(api, ask):
