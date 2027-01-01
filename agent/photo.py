@@ -13,6 +13,8 @@ from statistics import median
 
 from PIL import Image, ImageOps
 
+from agent.extract import apart_from_dates
+
 SURE = 0.8  # Below this the recogniser is often wrong. Blur tests on specimens: clear text scores 0.95+, misread text 0.5 to 0.75.
 
 # Reading a phone photo takes about 600 MB for two seconds, and four at once stopped the 2 GB container.
@@ -124,6 +126,8 @@ def rows(pieces):
 def hide_number_rows(text):
     """Hide a row that is nothing but a long number, even when a part of it was misread, unreadable or far from the rest.
 
+    A full date on the row is left as it is, and what stands before and after it is looked at on its own.
+
     mask_aadhaar() has already hidden the numbers that were read well. This is for what it can't know as a number.
     """
     def hide(match):
@@ -134,7 +138,7 @@ def hide_number_rows(text):
         if len(shape) < 11 or len(other) > 1 or not re.search(r"\d", shape):
             return row
         return f"XXXX XXXX {shape[-4:] if shape[-4:].isdigit() else 'XXXX'}"
-    return re.sub(r"^.+$", hide, text, flags=re.MULTILINE)
+    return apart_from_dates(lambda part: re.sub(r"\S.*", hide, part), text)
 
 
 def is_unmasked_aadhaar(masked_text):

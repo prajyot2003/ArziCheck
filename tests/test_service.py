@@ -289,6 +289,14 @@ def test_the_birth_year_above_an_aadhaar_number_is_not_part_of_it(above, number)
     assert mask_aadhaar(f"{above}\n{number}") == f"{above}\nXXXX XXXX 9012"
 
 
+@pytest.mark.parametrize("number", ["1234 5678 9012", "1234 56789012", "1234   5678   9012", "1234 5#78 9012", "[unreadable]   5678   9012"])
+def test_a_number_read_on_the_same_row_as_the_birth_date_does_not_hide_the_year(number):
+    """What a real card gave on 1 January: 'DOB:14/08/XXXX XXXX 9012'."""
+    for gap in ("", " ", "   "):
+        row = f"fa/DOB:14/08/1996{gap}{number}\nMALE"
+        assert hide_number_rows(mask_aadhaar(row)) == f"fa/DOB:14/08/1996{gap}XXXX XXXX 9012\nMALE"
+
+
 def photo_of(rows, turn=0, edge=""):
     """A picture of some rows of text. "edge" is printed sideways along the left side, as the issue date is on an Aadhaar card."""
     page = Image.new("RGB", (1000, 120 + 90 * len(rows)), "white")
