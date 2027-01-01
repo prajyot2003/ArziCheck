@@ -60,7 +60,7 @@ const me = async (go) => (await (await go("GET", "/api/auth/me")).json()).user;
 
 test("without signing in, nothing reaches the agent", async () => {
   const go = browser();
-  for (const [method, path] of [["GET", "/api/sheet"], ["GET", "/api/applications/ses_1"], ["POST", "/api/applications/ses_1/messages"], ["POST", "/api/samples/in-order"], ["GET", "/api/usage"]]) {
+  for (const [method, path] of [["GET", "/api/sheet"], ["GET", "/api/applications/ses_1"], ["DELETE", "/api/applications/ses_1"], ["POST", "/api/applications/ses_1/messages"], ["POST", "/api/samples/in-order"], ["GET", "/api/usage"]]) {
     assert.equal((await go(method, path)).status, 401, path);
   }
   assert.equal((await go("POST", "/api/auth/local")).status, 401); // only on a person's own computer
@@ -76,6 +76,8 @@ test("the demo opens specimens, and can't add documents or see usage", async () 
   const [first, second] = asked.map((line) => line.split(" ")[0]);
   assert.match(first, /^demo-/);
   assert.notEqual(first, second); // each visitor has a workspace of their own
+  assert.equal((await one("DELETE", "/api/applications/ses_1")).status, 200);
+  assert.equal(asked.at(-1), `${first} DELETE /v1/sessions/ses_1`);
   asked = [];
   assert.equal((await one("POST", "/api/applications")).status, 403);
   assert.equal((await one("POST", "/api/applications/ses_1/documents", { body: "x" })).status, 403);

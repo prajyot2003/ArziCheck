@@ -41,7 +41,7 @@ export default function App() {
   }
 
   /** Every button goes through here: send the request, show the new session or the error. Says whether it worked. */
-  async function run(request: Promise<Session>) {
+  async function run(request: Promise<Session | null>) {
     setBusy(true);
     try {
       setSession(await request);
@@ -59,6 +59,11 @@ export default function App() {
   const open = (created: Promise<Session>) => run(created.then((s) => {
     window.location.hash = s.sessionId;
     return s;
+  }));
+
+  const remove = (id: string) => run(api("DELETE", `/applications/${id}`).then(() => {
+    window.location.hash = "";
+    return null;
   }));
 
   /** Signing in or out, and finding out at the start who is signed in. */
@@ -131,7 +136,7 @@ export default function App() {
     <>
       <header>
         <a href="#" className="brand" aria-label="ArziCheck, all applications"><Wordmark /> <span>ArziCheck</span></a>
-        <span className="notice">Specimens only. Don't add a real person's documents yet.</span>
+        {demo && <span className="notice">Demo with made-up people and papers.</span>}
         <nav>
           {user.role === "admin" && <a href="#usage">Usage</a>}
           <span>{user.name}</span>
@@ -145,7 +150,7 @@ export default function App() {
         {id === "usage" ? (
           <Usage />
         ) : session && session.sessionId === id ? (
-          <Application key={session.sessionId} session={session} demo={demo} busy={busy || session.thinking} run={run} />
+          <Application key={session.sessionId} session={session} demo={demo} busy={busy || session.thinking} run={run} remove={remove} />
         ) : id.startsWith("ses_") ? (
           <p>{error ? <a href="#">Back to applications</a> : "Loading..."}</p>
         ) : (

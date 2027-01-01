@@ -15,16 +15,19 @@ export default function Samples({ busy, open }: Props) {
   return (
     <section className="samples">
       <h2>Practise on a specimen</h2>
-      <p className="quiet">Made-up people and papers. Opening one takes a few seconds while its photos are read.</p>
+      <p className="quiet">Made-up people and papers.</p>
       <ul>
-        {samples.map((s) => (
-          <li key={s.id}>
-            <button disabled={busy} aria-busy={busy && opening === s.id}
-              onClick={() => { setOpening(s.id); open(api("POST", `/samples/${s.id}`)); }}>
-              <b>{s.title}</b> <span>{s.about}</span>
-            </button>
-          </li>
-        ))}
+        {samples.map((s) => {
+          const waiting = busy && opening === s.id;
+          return (
+            <li key={s.id}>
+              <button disabled={busy} aria-busy={waiting}
+                onClick={() => { setOpening(s.id); open(api("POST", `/samples/${s.id}`)); }}>
+                <b>{s.title}</b> <span aria-live="polite">{waiting ? "Opening. The first time, its photos are being read. Please wait." : s.about}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

@@ -27,7 +27,9 @@ class UnreadablePhoto(Exception):
 def recogniser():
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # onnxruntime, which RapidOCR uses, otherwise reports usage events to Microsoft
     from rapidocr import RapidOCR  # slow to import, so only when the first photo arrives
-    return RapidOCR(params={"Global.log_level": "error", "Global.return_word_box": True})
+    # Without a number, onnxruntime counts physical cores, and the two processors of the online server can be one core.
+    return RapidOCR(params={"Global.log_level": "error", "Global.return_word_box": True,
+                            "EngineConfig.onnxruntime.intra_op_num_threads": os.cpu_count()})
 
 
 def read_photo(data):

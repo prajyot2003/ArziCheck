@@ -8,11 +8,12 @@ ArziCheck checks a Delhi Income or Domicile Certificate application before a cyb
 
 ## How it works
 
-1. **Read.** The app itself reads the text in a photo (`agent/photo.py`). Aadhaar and other long numbers are masked, then only the text goes to an LLM, which returns typed fields (document type, name, date of birth, PIN code, dates, income, signature, attestation). The reply must fit a JSON schema and is validated with Pydantic. Any name, PIN code, amount or year that isn't in the text is dropped, and so is a document type that the text doesn't support. See `agent/extract.py`.
-2. **Check.** Plain Python rules compare those fields with the rule card for the service. The LLM never decides the verdict. See `agent/rules.py` and `data/rules/`.
-3. **Report.** A verdict and a checklist. Each problem names its requirement, the document it came from and what to do about it.
-4. **Approve.** A person approves the checklist before the application counts as ready to file. Approval stays closed while a problem is open, and needs a note when something couldn't be read. ArziCheck never files anything itself.
-5. **File and follow up.** The operator files it on e-District and records the date. ArziCheck works out when the certificate is due and keeps a row for it in the operator's own Google Sheet.
+1. **Ask.** The operator reads a short notice to the customer in Hindi. Without the customer's yes, no papers can be added.
+2. **Read.** The app itself reads the text in a photo (`agent/photo.py`). Aadhaar and other long numbers are masked, then only the text goes to an LLM, which returns typed fields (document type, name, date of birth, PIN code, dates, income, signature, attestation). The reply must fit a JSON schema and is validated with Pydantic. Any name, PIN code, amount or year that isn't in the text is dropped, and so is a document type that the text doesn't support. See `agent/extract.py`.
+3. **Check.** Plain Python rules compare those fields with the rule card for the service. The LLM never decides the verdict. See `agent/rules.py` and `data/rules/`.
+4. **Report.** A verdict and a checklist. Each problem names its requirement, the document it came from and what to do about it.
+5. **Approve.** A person approves the checklist before the application counts as ready to file. Approval stays closed while a problem is open, and needs a note when something couldn't be read. ArziCheck never files anything itself.
+6. **File and follow up.** The operator files it on e-District and records the date. ArziCheck works out when the certificate is due and keeps a row for it in the operator's own Google Sheet.
 
 At any point the operator can [ask the assistant](#the-assistant) about the open application.
 
@@ -148,6 +149,15 @@ The practice photos are computer-made. How well this reads real phone photos of 
 
 Photos are read one at a time, because four phone photos at once need more than the 2 GB that the online server has.
 
+## Consent and deletion
+
+- A new application starts with a notice in Hindi, which the operator reads to the customer: what is kept, what goes to the AI service, and when it is deleted. The time the customer agreed is saved with the application, and the agent refuses papers without it. Specimens take no other papers.
+- An application is deleted 7 days after its last change or, once it is filed, 7 days after the certificate is due. The page shows the day. The app looks for old applications every hour, and online a nightly job wakes it for that.
+- **Delete now** removes it at once, for example when the customer changes their mind.
+- Deleting removes the name, date of birth, PIN codes, everything read from the papers, the result and the questions to the assistant. What stays is the row in the operator's own Google Sheet, and the log of model and tool calls, which holds nothing personal.
+
+This follows the ideas of India's Digital Personal Data Protection Act, 2023. It is a design choice, not legal advice.
+
 ## Issue codes
 
 | Code | Meaning |
@@ -182,8 +192,9 @@ A session moves only along these states, and the agent refuses anything else:
 | `GET /api/auth/google` | Google sign-in, which returns to `/api/auth/google/callback` |
 | `GET /api/samples`, `POST /api/samples/{id}` | The specimens, and a new session from one |
 | `GET /api/applications` | This user's applications, newest first |
-| `POST /api/applications` | Starts a session: `{serviceHint, applicant: {name, dob, pin, permanentPin?}}` |
-| `GET /api/applications/{sessionId}` | The session: state, documents, progress, result, approvals |
+| `POST /api/applications` | Starts a session: `{serviceHint, applicant: {name, dob, pin, permanentPin?}, consent: true}` |
+| `GET /api/applications/{sessionId}` | The session: state, documents, progress, result, approvals, the day it is deleted |
+| `DELETE /api/applications/{sessionId}` | Deletes it now |
 | `POST /api/applications/{sessionId}/documents` | Adds files (multipart `files`): JPG, PNG or `.txt`. The answer comes once the photos are read |
 | `DELETE /api/applications/{sessionId}/documents/{documentId}` | Removes one |
 | `POST /api/applications/{sessionId}/check` | Starts a check and returns at once; the screen asks for the session every 2 seconds |
@@ -200,5 +211,4 @@ A session moves only along these states, and the agent refuses anything else:
 - PDFs, HEIC photos, Hindi-only documents and handwriting. A document like that is reported as not readable.
 - Domicile screens, and answers from the official pages beyond the rule card.
 - Deficiency memos and grievances after filing.
-- A consent step and automatic deletion of old applications. Until then only specimens should be used.
 - Confidence scores per field, and correcting a misread field on screen.

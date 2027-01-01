@@ -25,6 +25,7 @@ from agent.store import Store
 load_dotenv()
 log = logging.getLogger("uvicorn.error")
 store = Store(os.environ.get("DATABASE_URL") or "sqlite:///var/app.db")
+KEEP_DAYS = 7  # the notice read to the customer (web/src/New.tsx) promises this number
 
 # A session can only move along these arrows, so a bug can't jump from CHECKING to an approval.
 NEXT_STATES = {
@@ -76,7 +77,49 @@ def reopen(session):
         move(session, "RESULT_READY")
     if session["state"] != "AWAITING_DOCS":
         move(session, "AWAITING_DOCS")
-    session.update(result=None, error=None, approvals=[])
+    session.update(result=None, error=None, approvals=[], updatedAt=now().isoformat(timespec="seconds"))
+
+
+# --- consent and deletion ---
+
+def refuse_without_consent(session):
+    """Papers may be added only after the customer agreed. A specimen has no customer, so it takes no papers at all."""
+    if not session.get("consentAt"):
+        raise ApiError(403, "CONSENT_NEEDED", "Papers can only be added after the customer has agreed. Start a new application and read the notice to them.")
+
+
+def delete_on(session):
+    """The day an application is deleted: a week after its last change or, once it is filed, a week after the certificate is due."""
+    last = (session.get("entry") or {}).get("dueOn") or session["updatedAt"][:10]
+    return date.fromisoformat(last) + timedelta(days=KEEP_DAYS)
+
+
+def in_use(session):
+    """Something is still running that will write to this application."""
+    return session["state"] == "CHECKING" or session.get("thinking") or (session.get("entry") or {}).get("sheet") == "saving"
+
+
+def delete_application(session_id, owner):
+    """The customer changed their mind, or the operator is done with it. A row in the operator's own Google Sheet stays."""
+    with store.edit(session_id, owner) as s:
+        if in_use(found(s)):
+            raise ApiError(409, "INVALID_TRANSITION", "ArziCheck is still working on this application. Try again in a moment.")
+        s.clear()
+
+
+def delete_old():
+    """Delete every application whose day has come."""
+    def is_old(session):
+        return delete_on(session) <= now().date() and not in_use(session)
+
+    gone = 0
+    for old in filter(is_old, store.all()):
+        with store.edit(old["sessionId"], old["owner"]) as s:
+            if s and is_old(s):  # it may have changed since the list was made
+                s.clear()
+                gone += 1
+    if gone:
+        log.info("deleted %d old applications", gone)
 
 
 # --- the check ---
@@ -277,7 +320,7 @@ def disconnect_sheet(owner):
 def set_sheet_state(session, state):
     """Only while the entry is still the one that was written. If it changed in the meantime, it needs another write."""
     with store.edit(session["sessionId"], session["owner"]) as s:
-        if {**s["entry"], "sheet": None} == {**session["entry"], "sheet": None}:
+        if s and {**s["entry"], "sheet": None} == {**session["entry"], "sheet": None}:  # it may have been deleted meanwhile
             s["entry"]["sheet"] = state
 
 

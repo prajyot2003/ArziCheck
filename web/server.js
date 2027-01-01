@@ -74,6 +74,7 @@ app.post("/api/samples/:sampleId", slowWork, (req, res) => toAgent(req, res, "PO
 app.post("/api/applications", notInDemo, json, (req, res) => toAgent(req, res, "POST", "/v1/sessions", JSON.stringify(req.body ?? {})));
 app.get("/api/applications", (req, res) => toAgent(req, res, "GET", "/v1/sessions"));
 app.get("/api/applications/:sessionId", (req, res) => toAgent(req, res, "GET", session(req)));
+app.delete("/api/applications/:sessionId", (req, res) => toAgent(req, res, "DELETE", session(req)));
 app.post("/api/applications/:sessionId/check", slowWork, (req, res) => turn(req, res, { type: "check" }));
 app.post("/api/applications/:sessionId/approvals/:approvalId", json, (req, res) =>
   turn(req, res, { type: "approval", approvalId: req.params.approvalId, decision: req.body?.decision, note: req.body?.note ?? "" }));
